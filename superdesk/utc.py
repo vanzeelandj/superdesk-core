@@ -11,46 +11,53 @@
 
 import arrow
 import datetime
+import logging
 import pytz
-from pytz import utc, timezone  # flake8: noqa
+
+from typing import Optional
+from pytz import utc, timezone
 
 tzinfo = getattr(datetime, "tzinfo", object)
+EXPIRY_OVERFLOW_DAYS = 99999
+# 99999 days, 23 hours and 59 minutes.
+MAX_CONTENT_EXPIRY_MINUTES = (EXPIRY_OVERFLOW_DAYS + 1) * 24 * 60 - 1
+logger = logging.getLogger(__name__)
 
 
-def utcnow():
-    """Get tz aware datetime object.
+def utcnow(microseconds=False):
+    """Get a UTC timezone-aware datetime.
 
-    Remove microseconds which can't be persisted by mongo so we have
-    the values consistent in both mongo and elastic.
+    By default, microseconds are truncated to keep timestamp precision
+    consistent with storage/index paths that persist second-level values.
+
+    :param bool microseconds: When ``True``, return full microsecond precision.
+        When ``False`` (default), return the same timestamp with microseconds
+        set to ``0``.
     """
-    if hasattr(datetime.datetime, "now"):
-        now = datetime.datetime.now(tz=utc)
-    else:
-        now = datetime.datetime.utcnow()
-    return now.replace(microsecond=0)
+    now = datetime.datetime.now(tz=utc)
+    return now if microseconds else now.replace(microsecond=0)
 
 
-def get_date(date_or_string):
+def get_date(date_or_string) -> Optional[datetime.datetime]:
     if date_or_string:
         return arrow.get(date_or_string).datetime
+    return None
 
 
-def get_expiry_date(minutes, offset=None):
+def get_expiry_date(minutes, offset=None) -> Optional[datetime.datetime]:
     if minutes is None or minutes <= 0:
         return None
-    if offset:
-        if type(offset) is datetime.datetime:
-            try:
-                return offset + datetime.timedelta(minutes=minutes)
-            except OverflowError:
-                return
-        else:
-            raise TypeError("offset must be a datetime.date, not a %s" % type(offset))
-    else:
+    if offset and type(offset) is not datetime.datetime:
+        raise TypeError("offset must be a datetime.datetime, not a %s" % type(offset))
+    base = offset or utcnow()
+    try:
+        return base + datetime.timedelta(minutes=minutes)
+    except OverflowError:
+        logger.warning("Expiry duration overflow; using %s days from %s", EXPIRY_OVERFLOW_DAYS, base)
         try:
-            return utcnow() + datetime.timedelta(minutes=minutes)
-        except OverflowError:  # very big number, never expire
-            return
+            return base + datetime.timedelta(days=EXPIRY_OVERFLOW_DAYS)
+        except OverflowError:
+            return datetime.datetime.max.replace(tzinfo=base.tzinfo)
 
 
 def local_to_utc(local_tz_name, local_datetime):
@@ -66,19 +73,18 @@ def local_to_utc(local_tz_name, local_datetime):
         return pytz.utc.normalize(utc_dat)
 
 
-def utc_to_local(local_tz_name, utc_datetime):
+def utc_to_local(local_tz_name, utc_datetime) -> datetime.datetime:
     """
     Converts utc datetime to local
     :param local_tz_name: Name of the local timezone
     :param utc_datetime: Value of the utc datetime
     :return: local datetime
     """
-    if utc_datetime and local_tz_name:
-        if not utc_datetime.tzinfo:
-            utc_datetime = utc_datetime.replace(tzinfo=pytz.utc)
-        local_tz = pytz.timezone(local_tz_name)
-        local_dt = utc_datetime.astimezone(local_tz)
-        return local_tz.normalize(local_dt)
+    if not utc_datetime.tzinfo:
+        utc_datetime = utc_datetime.replace(tzinfo=pytz.utc)
+    local_tz = pytz.timezone(local_tz_name)
+    local_dt = utc_datetime.astimezone(local_tz)
+    return local_tz.normalize(local_dt)
 
 
 def set_time(current_datetime, timestr):

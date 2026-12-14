@@ -10,8 +10,11 @@
 
 from operator import itemgetter
 from eve.render import send_response
-from flask import Blueprint, current_app as app
+
+from superdesk.core import get_current_app
+from superdesk.flask import Blueprint
 from superdesk.utc import utcnow
+from superdesk.auth.decorator import blueprint_auth
 
 bp = Blueprint("locators", __name__)
 
@@ -110,7 +113,8 @@ class LocatorIndex:
 @bp.route("/cities/", methods=["GET", "OPTIONS"])
 @bp.route("/country/<country_code>", methods=["GET", "OPTIONS"])
 @bp.route("/country/<country_code>/state/<state_code>", methods=["GET", "OPTIONS"])
-def get_cities(country_code=None, state_code=None):
+@blueprint_auth()
+async def get_cities(country_code=None, state_code=None):
     """
     Fetches cities and sends the list as response body.
 
@@ -121,10 +125,10 @@ def get_cities(country_code=None, state_code=None):
         Returns HTTP Response with body {'_items': cities, '_meta': {'total': City Count}}.
     """
 
-    cities = app.locators.find_cities(country_code=country_code, state_code=state_code)
+    cities = get_current_app().locators.find_cities(country_code=country_code, state_code=state_code)
 
     if cities and len(cities):
         response_data = {"_items": cities, "_meta": {"total": len(cities)}}
-        return send_response(None, (response_data, utcnow(), None, 200))
+        return await send_response(None, (response_data, utcnow(), None, 200))
     else:
-        return send_response(None, ({}, utcnow(), None, 404))
+        return await send_response(None, ({}, utcnow(), None, 404))

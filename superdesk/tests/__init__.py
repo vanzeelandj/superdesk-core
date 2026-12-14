@@ -8,25 +8,41 @@
 # AUTHORS and LICENSE files distributed with this source code, or
 # at https://www.sourcefabric.org/superdesk/license
 
+from typing import Dict, Any, Tuple
 import os
 import functools
 import logging
 import socket
-import unittest
 from pathlib import Path
+from dataclasses import dataclass
+from urllib.parse import quote, urlparse, urlsplit, urlunsplit
 
 from copy import deepcopy
-from base64 import b64encode
 from unittest.mock import patch
+from aiomoto import mock_aws
+from quart import Response, Quart
+from quart.testing import QuartClient
+from werkzeug.datastructures import Authorization
+from eve.events import Events
+from pymongo import MongoClient
+from motor.motor_asyncio import AsyncIOMotorClient
+from elasticsearch import Elasticsearch, AsyncElasticsearch
 
-from flask import json, Config
-
+from .async_case import IsolatedAsyncioTestCase
+from superdesk.core import json
+from superdesk.flask import Config
 from apps.ldap import ADAuth
-from superdesk import get_resource_service
 from superdesk.factory import get_app
-from superdesk.factory.app import get_media_storage_class
+from superdesk.factory.app import get_media_storage_class, SuperdeskApp
+from superdesk.core.app import SuperdeskAsyncApp
+from superdesk.core.resources import ResourceModel
 from superdesk.storage.amazon_media_storage import AmazonMediaStorage
 from superdesk.storage.proxy import ProxyMediaStorage
+from superdesk.types import User, UsersResourceModel
+from superdesk.db import _clean_es, drop_mongo, clean_dbs  # noqa
+
+from .mocks.emails import MockEmailFactory
+
 
 logger = logging.getLogger(__name__)
 test_user = {
@@ -58,9 +74,11 @@ def get_mongo_uri(key, dbname):
     return "/".join([env_host, dbname])
 
 
-def update_config(conf):
+def update_config(conf, auto_add_apps: bool = True, include_planning: bool = True):
     conf["ELASTICSEARCH_INDEX"] = "sptest"
     conf["MONGO_DBNAME"] = "sptests"
+    # Redis is not reset between tests, so a run limit would count the runs of every test before
+    conf["AI_RATE_LIMIT_PER_MINUTE"] = 0
     conf["MONGO_URI"] = get_mongo_uri("MONGO_URI", "sptests")
     conf["LEGAL_ARCHIVE_DBNAME"] = "sptests_legal_archive"
     conf["LEGAL_ARCHIVE_URI"] = get_mongo_uri("LEGAL_ARCHIVE_URI", "sptests_legal_archive")
@@ -71,14 +89,21 @@ def update_config(conf):
     conf["CONTENTAPI_MONGO_URI"] = get_mongo_uri("CONTENTAPI_MONGO_URI", "sptests_contentapi")
     conf["CONTENTAPI_ELASTICSEARCH_INDEX"] = "sptest_contentapi"
 
-    conf["DEBUG"] = True
     conf["TESTING"] = True
     conf["SUPERDESK_TESTING"] = True
     conf["BCRYPT_GENSALT_WORK_FACTOR"] = 4
-    conf["CELERY_TASK_ALWAYS_EAGER"] = "True"
+
+    if conf.get("CELERY_USE_ASYNC_WORKER"):
+        conf["CELERY_TASK_ALWAYS_EAGER"] = False
+        conf["CELERY_WORKER_TASK_ACKS_LATE"] = True
+        conf["CELERY_WORKER_TASK_ACKS_ON_FAILURE_OR_TIMEOUT"] = True
+    else:
+        conf["CELERY_TASK_ALWAYS_EAGER"] = True
+
     conf["CELERY_BEAT_SCHEDULE_FILENAME"] = "./testschedule.db"
     conf["CELERY_BEAT_SCHEDULE"] = {}
     conf["CONTENT_EXPIRY_MINUTES"] = 99
+    conf["SPIKE_EXPIRY_MINUTES"] = 99
     conf["VERSION"] = "_current_version"
     conf["SECRET_KEY"] = "test-secret"
     conf["JSON_SORT_KEYS"] = True
@@ -93,7 +118,12 @@ def update_config(conf):
     conf["MACROS_MODULE"] = "superdesk.macros"
     conf["DEFAULT_TIMEZONE"] = "Europe/Prague"
     conf["LEGAL_ARCHIVE"] = True
-    conf["INSTALLED_APPS"].extend(["planning", "superdesk.macros.imperial"])
+    if auto_add_apps:
+        conf["INSTALLED_APPS"].extend(["superdesk.macros.imperial", "apps.rundowns", "apps.user_availability"])
+
+        if include_planning:
+            conf["INSTALLED_APPS"].append("planning")
+            conf["MODULES"].append("planning")
 
     # limit mongodb connections
     conf["MONGO_CONNECT"] = False
@@ -106,9 +136,18 @@ def update_config(conf):
     # misc
     conf["GEONAMES_USERNAME"] = "superdesk_dev"
     conf["PUBLISH_ASSOCIATED_ITEMS"] = True
+    conf["PAGINATION_LIMIT"] = conf["PAGINATION_DEFAULT"] = 200
+    conf["RUNDOWNS_SCHEDULE_HOURS"] = 24
+    conf["RUNDOWNS_TIMEZONE"] = "Europe/Prague"
 
     # auth server
     conf["AUTH_SERVER_SHARED_SECRET"] = "some secret"
+
+    # todo: only activate it for specific tests
+    conf["BACKEND_FIND_ONE_SEARCH_TEST"] = True
+
+    conf["PROXY_MEDIA_STORAGE_CHECK_EXISTS"] = True
+
     return conf
 
 
@@ -144,27 +183,12 @@ def foreach_mongo(fn):
     return inner
 
 
-def drop_mongo(app):
-    pairs = (
-        ("MONGO", "MONGO_DBNAME"),
-        ("ARCHIVED", "ARCHIVED_DBNAME"),
-        ("LEGAL_ARCHIVE", "LEGAL_ARCHIVE_DBNAME"),
-        ("CONTENTAPI_MONGO", "CONTENTAPI_MONGO_DBNAME"),
-    )
-    with app.app_context():
-        for prefix, name in pairs:
-            if not app.config.get(name):
-                continue
-            dbname = app.config[name]
-            dbconn = app.data.mongo.pymongo(prefix=prefix).cx
-            dbconn.drop_database(dbname)
-            dbconn.close()
-
-
-def setup_config(config):
+def setup_config(config, auto_add_apps: bool = True):
     app_abspath = os.path.abspath(os.path.dirname(os.path.dirname(__file__)))
     app_config = Config(app_abspath)
-    app_config.from_object("superdesk.default_settings")
+    default_config_path = config.get("_default_config")
+    app_config.from_object(default_config_path or "superdesk.default_settings")
+    app_config = deepcopy(app_config)
     cwd = Path.cwd()
     for p in [cwd] + list(cwd.parents):
         settings = p / "settings.py"
@@ -175,9 +199,12 @@ def setup_config(config):
     else:
         logger.warning("Can't find local settings")
 
-    update_config(app_config)
+    app_config["CELERY_USE_ASYNC_WORKER"] = config.get("CELERY_USE_ASYNC_WORKER", False)
+    app_config["CELERY_TASK_ALWAYS_EAGER"] = config.get("CELERY_TASK_ALWAYS_EAGER", False)
 
     app_config.setdefault("INSTALLED_APPS", [])
+    if not default_config_path:
+        update_config(app_config, auto_add_apps)
 
     # Extend the INSTALLED APPS with the list provided
     if config:
@@ -191,7 +218,6 @@ def setup_config(config):
         config or {},
         **{
             "APP_ABSPATH": app_abspath,
-            "DEBUG": True,
             "TESTING": True,
         },
     )
@@ -202,29 +228,46 @@ def setup_config(config):
     logging.getLogger("celery").setLevel(logging.WARNING)
     logging.getLogger("superdesk").setLevel(logging.ERROR)
     logging.getLogger("elasticsearch").setLevel(logging.ERROR)
-    logging.getLogger("superdesk.errors").setLevel(logging.CRITICAL)
+    logging.getLogger("superdesk.errors").setLevel(logging.ERROR)
 
     return {key: deepcopy(val) for key, val in app_config.items()}
 
 
-def update_config_from_step(context, config):
+async def stop_storage_mocks(context):
+    storage_mock = getattr(context, "storage_mock", None)
+    if storage_mock:
+        storage_mock.stop()
+
+    mock_aws = getattr(context, "mock_aws", None)
+    if mock_aws:
+        await mock_aws.__aexit__(None, None, None)
+
+
+async def update_config_from_step(context, config):
     context.app.config.update(config)
 
     if "MEDIA_STORAGE_PROVIDER" in config or "AMAZON_CONTAINER_NAME" in config:
         context.app.media = get_media_storage_class(context.app.config)(context.app)
 
     if "AMAZON_CONTAINER_NAME" in config:
+        storage = None
         if isinstance(context.app.media, AmazonMediaStorage):
-            m = patch.object(context.app.media, "client")
-            m.start()
+            storage = context.app.media
         elif isinstance(context.app.media, ProxyMediaStorage):
-            m = patch.object(context.app.media.storage(), "client")
-            m.start()
+            storage = context.app.media.storage()
 
+        if storage:
+            await stop_storage_mocks(context)
+            context.storage_mock = patch.object(storage, "client")
+            context.storage_mock.start()
 
-def clean_dbs(app, force=False):
-    _clean_es(app)
-    drop_mongo(app)
+            context.mock_aws = mock_aws()
+            await context.mock_aws.__aenter__()
+
+            # Make sure the bucket exists in the mock AWS
+            bucket_name = context.app.config.get("AMAZON_CONTAINER_NAME", "Bucket")
+            storage.client_async = await storage.session_async.client("s3", **storage.connection_kwargs).__aenter__()
+            await storage.client_async.create_bucket(Bucket=bucket_name)
 
 
 def retry(exc, count=1):
@@ -248,13 +291,8 @@ def retry(exc, count=1):
     return wrapper
 
 
-def _clean_es(app):
-    with app.app_context():
-        app.data.elastic.drop_index()
-
-
 @retry(socket.timeout, 2)
-def clean_es(app, force=False):
+async def clean_es(app, force=False):
     use_snapshot(app, "clean", [snapshot_es], force)(_clean_es)(app)
 
 
@@ -346,35 +384,130 @@ def use_snapshot(app, name, funcs=(snapshot_es, snapshot_mongo), force=False):
 use_snapshot.cache = {}  # type: ignore
 
 
-def setup(context=None, config=None, app_factory=get_app, reset=False):
-    if not hasattr(setup, "app") or setup.reset or config:
-        cfg = setup_config(config)
-        setup.app = app_factory(cfg)
-        setup.reset = reset
-    app = setup.app
+def _close_db_connection(con: MongoClient | AsyncIOMotorClient | Elasticsearch):
+    con.close()
+
+
+async def _close_async_db_connection(con: AsyncElasticsearch):
+    await con.close()
+
+
+async def cleanup_db_connections(previous_app):
+    # Close all connections the MongoDB and Elasticsearch and clear app extension dicts
+
+    async with previous_app.app_context():
+        for mongo_con in previous_app.data.mongo.driver.values():
+            _close_db_connection(mongo_con.cx)
+
+        for mongo_con in previous_app.data.mongo_async.driver.values():
+            _close_db_connection(mongo_con.cx)
+
+        _close_db_connection(previous_app.data.elastic.es)
+        for es_con in previous_app.data.elastic.elastics.values():
+            _close_db_connection(es_con)
+
+        await _close_async_db_connection(previous_app.data.elastic_async.es_async)
+        for es_async_con in previous_app.data.elastic_async.elastics.values():
+            await _close_async_db_connection(es_async_con)
+
+    previous_app.extensions["pymongo"] = {}
+    previous_app.extensions["pymongo_async"] = {}
+
+
+async def cleanup_async_db_connections(async_app):
+    # Close all async connections the MongoDB and Elasticsearch and clear app extension dicts
+
+    for mongo_con in async_app.mongo._mongo_clients.values():
+        _close_db_connection(mongo_con[0])
+
+    for mongo_con in async_app.mongo._mongo_clients_async.values():
+        _close_db_connection(mongo_con[0])
+
+    for es_con in async_app.elastic._elastic_connections.values():
+        _close_db_connection(es_con)
+
+    for es_async_con in async_app.elastic._elastic_async_connections.values():
+        await _close_async_db_connection(es_async_con)
+
+
+async def stop_previous_app(context: Any | None = None, key: str = "app"):
+    """Close connections and shut down the previous test application."""
+    previous_app = getattr(context or setup, key, None)
+    if not previous_app:
+        return
+
+    if isinstance(previous_app, SuperdeskAsyncApp):
+        await cleanup_async_db_connections(previous_app)
+        previous_app.stop()
+    elif isinstance(previous_app, SuperdeskApp):
+        await cleanup_db_connections(previous_app)
+
+    if hasattr(previous_app, "async_app") and isinstance(previous_app.async_app, SuperdeskAsyncApp):
+        await cleanup_async_db_connections(previous_app.async_app)
+        previous_app.async_app.stop()
+
+
+async def setup(context=None, config=None, app_factory=get_app, reset=False, auto_add_apps: bool = True):
+    if not hasattr(setup, "app") or hasattr(setup, "reset") or config:  # type: ignore[attr-defined]
+        await stop_previous_app()
+
+        cfg = setup_config(config, auto_add_apps)
+        app = app_factory(cfg)  # type: ignore[attr-defined]
+
+        setup.app = app  # type: ignore[attr-defined]
+        setup.async_app = setup.app.async_app  # type: ignore[attr-defined]
+        setup.reset = reset  # type: ignore[attr-defined]
+    app = setup.app  # type: ignore[attr-defined]
 
     if context:
         context.app = app
+        app.test_client_class = TestClient
         context.client = app.test_client()
-        if not hasattr(context, "BEHAVE"):
-            app.test_request_context().push()
 
-    with app.app_context():
-        clean_dbs(app, force=bool(config))
-        app.data.elastic.init_index()
+        if not hasattr(context, "BEHAVE") and not hasattr(context, "test_context"):
+            context.test_context = app.test_request_context("/")
+            await context.test_context.push()
+
+    async with app.app_context():
+        await clean_dbs(app, init_indexes=True)
+        app.mail = MockEmailFactory._new_instance()
+
+    return app
 
 
-def setup_auth_user(context, user=None):
-    setup_db_user(context, user)
+async def setup_auth_user(context, user=None):
+    await setup_db_user(context, user)
 
 
-def add_to_context(context, token, user, auth_id=None):
-    context.headers.append(("Authorization", b"basic " + b64encode(token + b":")))
+def token_to_basic_auth_header(token: str) -> Tuple[str, str]:
+    """
+    Use werkzeug's Authorization to create a valid basic auth token. This way we don't
+    need to know how quart/werkzeug handles it convertion to string internally
+    """
+    basic_auth = Authorization("basic", data=dict(username=token, password=""))
+    return ("Authorization", basic_auth.to_header())  # type: ignore[attr-defined]
+
+
+def add_user_info_to_context(context: Any, token: str, user: User, auth_id=None):
+    """
+    Add current user's session information to context headers.
+    It converts the plain string token into a valid basic auth token that
+    will be converted back to string (internal) by quart/werkzeug Request.
+    """
+    basic_token_header = token_to_basic_auth_header(token)
+
+    # remove any existing authorization header. Updates the list (in-place)
+    # to preserve any references to context.headers elsewhere
+    context.headers[:] = [h for h in context.headers if h[0] != "Authorization"]
+    context.headers.append(basic_token_header)
+
     if getattr(context, "user", None):
         context.previous_user = context.user
     context.user = user
-    set_placeholder(context, "CONTEXT_USER_ID", str(user.get("_id")))
+
+    set_placeholder(context, "CONTEXT_USER_ID", str(user.get("_id", "")))
     set_placeholder(context, "AUTH_ID", str(auth_id))
+    set_placeholder(context, f"{user.get('username', '').upper()}_USER_ID", str(user.get("_id")))
 
 
 def set_placeholder(context, name, value):
@@ -385,7 +518,7 @@ def set_placeholder(context, name, value):
 
 
 def get_prefixed_url(current_app, endpoint):
-    if endpoint.startswith("http://"):
+    if endpoint.startswith("http://") or endpoint.startswith("https://"):
         return endpoint
 
     endpoint = endpoint.lstrip("/")
@@ -395,34 +528,41 @@ def get_prefixed_url(current_app, endpoint):
     return url_prefix + endpoint
 
 
-def setup_db_user(context, user):
+async def setup_db_user(context, user):
     """Setup the user for the DB authentication.
 
     :param context: test context
     :param dict user: user
     """
     user = user or test_user
-    with context.app.test_request_context(context.app.config["URL_PREFIX"]):
+    async with context.app.test_request_context(context.app.config["URL_PREFIX"]):
         original_password = user["password"]
 
         user.setdefault("user_type", "administrator")
 
-        if not get_resource_service("users").find_one(username=user["username"], req=None):
-            get_resource_service("users").post([user])
+        users_service = UsersResourceModel.get_service()
+        if not await users_service.count({"username": user["username"]}):
+            await users_service.create([user])
 
         user["password"] = original_password
         auth_data = json.dumps({"username": user["username"], "password": user["password"]})
-        auth_response = context.client.post(
-            get_prefixed_url(context.app, "/auth_db"), data=auth_data, headers=context.headers
+
+        auth_request_headers = deepcopy(context.headers)
+        auth_request_headers.append(["Content-Type", "application/json"])
+
+        auth_response = await context.client.post(
+            get_prefixed_url(context.app, "/auth_db"),
+            data=auth_data,
+            headers=auth_request_headers,
         )
 
-        auth_data = json.loads(auth_response.get_data())
-        token = auth_data.get("token").encode("ascii")
+        auth_data = json.loads(await auth_response.get_data())
+        token = auth_data.get("token")
         auth_id = auth_data.get("_id")
-        add_to_context(context, token, user, auth_id)
+        add_user_info_to_context(context, token, user, auth_id)
 
 
-def setup_ad_user(context, user):
+async def setup_ad_user(context, user):
     """Setup the AD user for the LDAP authentication.
 
     The method patches the authenticate_and_fetch_profile method of the ADAuth class
@@ -459,14 +599,14 @@ def setup_ad_user(context, user):
 
     with patch.object(ADAuth, "authenticate_and_fetch_profile", return_value=ad_profile):
         auth_data = json.dumps({"username": ad_user["username"], "password": ad_user["password"]})
-        auth_response = context.client.post(
+        auth_response = await context.client.post(
             get_prefixed_url(context.app, "/auth_db"), data=auth_data, headers=context.headers
         )
-        auth_response_as_json = json.loads(auth_response.get_data())
+        auth_response_as_json = json.loads(await auth_response.get_data())
         token = auth_response_as_json.get("token").encode("ascii")
         ad_user["_id"] = auth_response_as_json["user"]
 
-        add_to_context(context, token, ad_user)
+        add_user_info_to_context(context, token, ad_user)
 
 
 class NotificationMock:
@@ -475,7 +615,7 @@ class NotificationMock:
         self.client = None
         self.open = True
 
-    def send(self, message):
+    def send(self, message, name):
         self.messages.append(message)
 
     def reset(self):
@@ -493,51 +633,191 @@ def teardown_notification(context):
     context.app.notification_client = context.app.notification_client.client
 
 
-class TestCase(unittest.TestCase):
-    def __init__(self, *a, **kw):
-        super().__init__(*a, **kw)
+@dataclass
+class MockWSGI(Events):
+    config: Dict[str, Any]
 
-        self.app = None
-        self.client = None
-        self.ctx = None
+    def add_url_rule(self, *args, **kwargs):
+        pass
+
+    def register_endpoint(self, endpoint):
+        pass
+
+    def as_any(self):
+        return self
+
+
+class AsyncTestCase(IsolatedAsyncioTestCase):
+    app: SuperdeskAsyncApp
+    app_config: Dict[str, Any] = {}
+    autorun: bool = True
 
     @classmethod
-    def setUpClass(cls):
-        """Wrap `setUp` and `tearDown` methods to run `setUpForChildren` and `tearDownForChildren`."""
-        # setUp
-        def wrapper(self, *args, **kwargs):
-            """Combine `setUp` with `setUpForChildren`."""
-            self.setUpForChildren()
-            return orig_setup(self, *args, **kwargs)
+    async def asyncSetUpClass(cls):
+        await stop_previous_app()
+        app_config = setup_config(deepcopy(cls.app_config), False)
+        cls.app = SuperdeskAsyncApp(MockWSGI(config=app_config))
+        setattr(setup, "app", cls.app)
+        setattr(setup, "reset", True)
+        await cls.resetDatabase(True)
+        cls.app.start()
 
-        orig_setup = cls.setUp
-        cls.setUp = wrapper
+    @classmethod
+    async def asyncTearDownClass(cls):
+        if "app" in cls.__dict__:
+            delattr(cls, "app")
+        await super().asyncTearDownClass()
 
-        # tearDown
-        def wrapper(self, *args, **kwargs):
-            """Combine `tearDown` with `tearDownForChildren`."""
-            self.tearDownForChildren()
-            return orig_teardown(self, *args, **kwargs)
+    @classmethod
+    async def resetDatabase(cls, init_indexes: bool = False):
+        await clean_dbs(app=None, async_app=cls.app, init_indexes=init_indexes)
 
-        orig_teardown = cls.tearDown
-        cls.tearDown = wrapper
+    def startApp(self):
+        self.app.start()
 
-    def setUpForChildren(self):
-        """Run this `setUp` stuff for each children."""
-        setup(self)
+    async def asyncSetUp(self):
+        if not self.autorun:
+            return
 
-        self.ctx = self.app.app_context()
-        self.ctx.push()
-
-        def clean_ctx():
-            if self.ctx:
-                self.ctx.pop()
-
-        self.addCleanup(clean_ctx)
-
-    def tearDownForChildren(self):
-        """Run this `tearDown` stuff for each children."""
+        await self.resetDatabase()
 
     def get_fixture_path(self, filename):
         rootpath = os.path.abspath(os.path.dirname(os.path.dirname(__file__)))
         return os.path.join(rootpath, "features", "steps", "fixtures", filename)
+
+    def assertDictContains(self, source: dict, contains: dict):
+        self.assertDictEqual({key: val for key, val in source.items() if key in contains}, contains)
+
+
+class AsyncQuartTestCase(IsolatedAsyncioTestCase):
+    """Asyncio TestCase where a Quart instance is needed and not the full Superdesk app"""
+
+    app: Quart
+    app_config: dict | None = None
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.app = Quart(__name__)
+        if self.app_config:
+            self.app.config.update(deepcopy(self.app_config))
+
+        self.ctx = self.app.app_context()
+        await self.ctx.push()
+
+        async def clean_ctx():
+            if self.ctx:
+                try:
+                    await self.ctx.pop()
+                except Exception:
+                    pass
+
+        self.addAsyncCleanup(clean_ctx)
+
+
+def encode_url_query(url):
+    url = url.encode("ascii", "backslashreplace").decode("unicode-escape")
+    url = url.replace("\t", "%09").replace("\r", "%0D").replace("\n", "%0A")
+    parsed_url = urlsplit(url)
+    query = quote(parsed_url.query, safe="/?:@-._~!$&'()*+,;=%")
+    return urlunsplit(parsed_url._replace(query=query))
+
+
+class TestClient(QuartClient):
+    async def open(self, path: str, *args, **kwargs) -> Response:
+        """
+        Appends the request path to the response object for later debugging
+        """
+
+        url = encode_url_query(path)
+        response = await super().open(url, *args, **kwargs)
+        response.request_path = kwargs.get("path", args[0] if args else "/")  # type: ignore[attr-defined]
+        return response
+
+    def model_instance_to_json(self, model_instance: ResourceModel):
+        return model_instance.to_dict(mode="json")
+
+    async def post(self, *args, **kwargs) -> Response:
+        if "json" in kwargs:
+            if isinstance(kwargs["json"], ResourceModel):
+                kwargs["json"] = self.model_instance_to_json(kwargs["json"])
+            elif isinstance(kwargs["json"], list):
+                kwargs["json"] = [
+                    self.model_instance_to_json(item) if isinstance(item, ResourceModel) else item
+                    for item in kwargs["json"]
+                ]
+            elif isinstance(kwargs["json"], dict):
+                kwargs["json"] = {
+                    key: self.model_instance_to_json(value) if isinstance(value, ResourceModel) else value
+                    for key, value in kwargs["json"].items()
+                }
+
+        return await super().post(*args, **kwargs)
+
+
+class AsyncFlaskTestCase(AsyncTestCase):
+    async_app: SuperdeskAsyncApp
+    app: SuperdeskApp
+    use_default_apps: bool = False
+    test_client: TestClient
+    clean_reset_db: bool = True
+    mail: MockEmailFactory
+    _config_backup: dict = {}
+
+    @classmethod
+    async def asyncSetUpClass(cls):
+        """Hook method for setting up class fixture before running tests in the class."""
+        config = deepcopy(cls.app_config)
+
+        if cls.use_default_apps:
+            await setup(cls, config=config, reset=True, auto_add_apps=True)
+        else:
+            config.setdefault("CORE_APPS", [])
+            config.setdefault("INSTALLED_APPS", [])
+            await setup(cls, config=config, reset=True, auto_add_apps=False)
+        cls.async_app = cls.app.async_app
+        cls.app.test_client_class = TestClient
+        cls.mail = cls.async_app.wsgi.mail
+        cls.test_client = cls.app.test_client()
+        cls._config_backup = deepcopy(cls.app.config)
+
+    @classmethod
+    async def asyncTearDownClass(cls):
+        for name in ("async_app", "client", "test_client", "test_context", "mail", "_config_backup"):
+            if name in cls.__dict__:
+                delattr(cls, name)
+        await super().asyncTearDownClass()
+
+    async def asyncSetUp(self):
+        # Make sure to reset the config for each scenario, based on the config
+        # created in the feature setup
+        if self._config_backup:
+            # Make sure to keep original ``DOMAIN`` config from Eve
+            domain_config = self.app.config["DOMAIN"]
+            self.app.config = deepcopy(self._config_backup)
+            self.app.config["DOMAIN"] = domain_config
+
+        self.mail.reset()
+        self.ctx = self.app.app_context()
+        await self.ctx.push()
+        await clean_dbs(self.app, init_indexes=self.clean_reset_db)
+
+        async def clean_ctx():
+            if self.ctx:
+                try:
+                    await self.ctx.pop()
+                except Exception:
+                    pass
+
+        self.addAsyncCleanup(clean_ctx)
+
+    async def get_resource_etag(self, resource: str, item_id: str):
+        return (await (await self.test_client.get(f"/api/{resource}/{item_id}")).get_json())["_etag"]
+
+    @classmethod
+    async def resetDatabase(cls, init_indexes: bool = False):
+        await clean_dbs(cls.app, init_indexes=False)
+
+
+class TestCase(AsyncFlaskTestCase):
+    use_default_apps: bool = True
+    clean_reset_db: bool = False

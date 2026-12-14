@@ -21,7 +21,7 @@ Feature: Content Filter Tests
     """
     When we post to "/content_filters/test"
     """
-    [{"return_matching": true, "filter_id": "#content_filters._id#"}]
+    {"return_matching": true, "filter_id": "#content_filters._id#"}
     """
     Then we get existing resource
     """
@@ -47,7 +47,7 @@ Feature: Content Filter Tests
     Given empty "content_filters"
     When we post to "/content_filters/test"
     """
-    [{"return_matching": true, "filter": {"content_filter": [{"expression" : {"fc" : ["#filter_conditions._id#"]}}]}}]
+    {"return_matching": true, "filter": {"content_filter": [{"expression" : {"fc" : ["#filter_conditions._id#"]}}]}}
     """
     Then we get existing resource
     """
@@ -77,7 +77,7 @@ Feature: Content Filter Tests
     """
     When we post to "/content_filters/test"
     """
-    [{"return_matching": false, "filter_id": "#content_filters._id#"}]
+    {"return_matching": false, "filter_id": "#content_filters._id#"}
     """
     Then we get existing resource
     """
@@ -103,7 +103,7 @@ Feature: Content Filter Tests
     Given empty "content_filters"
     When we post to "/content_filters/test"
     """
-    [{"return_matching": false, "filter": {"content_filter": [{"expression" : {"fc" : ["#filter_conditions._id#"]}}]}}]
+    {"return_matching": false, "filter": {"content_filter": [{"expression" : {"fc" : ["#filter_conditions._id#"]}}]}}
     """
     Then we get existing resource
     """
@@ -133,7 +133,7 @@ Feature: Content Filter Tests
     """
     When we post to "/content_filters/test"
     """
-    [{"filter_id": "#content_filters._id#", "article_id":"#archive._id#"}]
+    {"filter_id": "#content_filters._id#", "article_id":"#archive._id#"}
     """
     Then we get existing resource
     """
@@ -159,8 +159,8 @@ Feature: Content Filter Tests
     Given empty "content_filters"
     When we post to "/content_filters/test"
     """
-    [{"filter": {"content_filter": [{"expression" : {"fc" : ["#filter_conditions._id#"]}}]},
-      "article_id": "#archive._id#"}]
+    {"filter": {"content_filter": [{"expression" : {"fc" : ["#filter_conditions._id#"]}}]},
+      "article_id": "#archive._id#"}
     """
     Then we get existing resource
     """
@@ -174,7 +174,7 @@ Feature: Content Filter Tests
   Scenario: Test single article from ingest
     Given "ingest"
     """
-    [{"guid": 1, "_id": 1, "urgency": 1}]
+    [{"guid": "abcd123", "_id": "abcd123", "urgency": 1}]
     """
     Given empty "filter_conditions"
     When we post to "/filter_conditions" with success
@@ -189,7 +189,7 @@ Feature: Content Filter Tests
     """
     When we post to "/content_filters/test"
     """
-    [{"filter_id": "#content_filters._id#", "article_id":"1"}]
+    {"filter_id": "#content_filters._id#", "article_id":"abcd123"}
     """
     Then we get existing resource
     """
@@ -268,8 +268,8 @@ Feature: Content Filter Tests
     Given empty "content_filters"
     When we post to "/content_filters/test"
     """
-    [{"filter": {"content_filter": [{"expression" : {"fc" : ["#filter_conditions._id#"]}}]},
-      "article_id": "#archive._id#"}]
+    {"filter": {"content_filter": [{"expression" : {"fc" : ["#filter_conditions._id#"]}}]},
+      "article_id": "#archive._id#"}
     """
     Then we get existing resource
     """
@@ -295,8 +295,8 @@ Feature: Content Filter Tests
     Given empty "content_filters"
     When we post to "/content_filters/test"
     """
-    [{"filter": {"content_filter": [{"expression" : {"fc" : ["#filter_conditions._id#"]}}]},
-      "article_id": "#archive._id#"}]
+    {"filter": {"content_filter": [{"expression" : {"fc" : ["#filter_conditions._id#"]}}]},
+      "article_id": "#archive._id#"}
     """
     Then we get existing resource
     """
@@ -323,12 +323,87 @@ Feature: Content Filter Tests
     Given empty "content_filters"
     When we post to "/content_filters/test"
     """
-    [{"filter": {"content_filter": [{"expression" : {"fc" : ["#filter_conditions._id#"]}}]},
-      "article_id": "#archive._id#"}]
+    {"filter": {"content_filter": [{"expression" : {"fc" : ["#filter_conditions._id#"]}}]},
+      "article_id": "#archive._id#"}
     """
     Then we get existing resource
     """
     {
       "match_results": false
+    }
+    """
+
+  @auth
+  @vocabulary
+  Scenario: Test language content filter
+    Given "vocabularies"
+    """
+    [{
+        "_id": "languages",
+        "display_name": "Languages",
+        "type": "manageable",
+        "unique_field": "qcode",
+        "service": { "all": 1 },
+        "items": [
+            {"name": "Nederlands", "qcode": "nl", "is_active": true },
+            {"name": "Français", "qcode": "fr", "is_active": true },
+            {"name": "English", "qcode": "en", "is_active": true },
+            {"name": "Deutsch", "qcode": "de", "is_active": true },
+            {"name": "Español", "qcode": "es", "is_active": true }
+        ]
+    }]
+    """
+    Given "archive"
+    """
+    [{"guid": "foo", "language": "de", "type": "picture"}]
+    """
+    Given "filter_conditions"
+    """
+    [{"name": "language in en", "field": "languages", "operator": "in", "value": "en"}]
+    """
+    Given "content_filters"
+    """
+    [{"content_filter": [{"expression": {"fc": ["#filter_conditions._id#"]}}], "name": "soccer-only"}]
+    """
+    When we post to "/content_filters/test"
+    """
+    {
+      "article_id": "#archive._id#",
+      "filter": {
+        "name": "test",
+        "content_filter": [
+          {"expression": {"fc": ["#filter_conditions._id#"]}}
+        ]
+      }
+    }
+    """
+    Then we get existing resource
+    """
+    {
+      "match_results": false
+    }
+    """
+    When we patch "/archive/#archive._id#"
+    """
+    {
+      "language": "en"
+    }
+    """
+    When we post to "/content_filters/test"
+    """
+    {
+      "article_id": "#archive._id#",
+      "filter": {
+        "name": "test",
+        "content_filter": [
+          {"expression": {"fc": ["#filter_conditions._id#"]}}
+        ]
+      }
+    }
+    """
+    Then we get existing resource
+    """
+    {
+      "match_results": true
     }
     """

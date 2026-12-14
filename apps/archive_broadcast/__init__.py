@@ -10,7 +10,7 @@
 
 import logging
 
-from flask_babel import lazy_gettext
+from quart_babel import lazy_gettext
 import superdesk
 from .broadcast import ArchiveBroadcastResource, ArchiveBroadcastService, ARCHIVE_BROADCAST_NAME
 
@@ -18,7 +18,6 @@ logger = logging.getLogger(__name__)
 
 
 def init_app(app) -> None:
-
     endpoint_name = ARCHIVE_BROADCAST_NAME
     service = ArchiveBroadcastService(endpoint_name, backend=superdesk.get_backend())
     ArchiveBroadcastResource(endpoint_name, app=app, service=service)

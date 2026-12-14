@@ -17,6 +17,7 @@ import json
 from urllib.parse import urljoin
 import requests
 from os.path import abspath, expanduser
+from quart_babel import gettext as _
 from superdesk.errors import SuperdeskApiError
 from superdesk.text_checkers.spellcheckers import CAP_SPELLING, CAP_GRAMMAR
 from superdesk.text_checkers.spellcheckers.base import SpellcheckerBase
@@ -218,7 +219,7 @@ class Grammalecte(SpellcheckerBase):
             check_url, data={"text": text, "options": json.dumps(self.grammalecte_config)}, timeout=self.CHECK_TIMEOUT
         )
         if r.status_code != 200:
-            raise SuperdeskApiError.internalError("Unexpected return code from Grammalecte")
+            raise SuperdeskApiError.internalError(_("Unexpected return code from Grammalecte"))
         return self.grammalecte2superdesk(text, r.json())
 
     def check(self, text, language=None):
@@ -243,12 +244,12 @@ class Grammalecte(SpellcheckerBase):
         check_url = urljoin(self.base_url, PATH_SUGGEST)
         r = requests.post(check_url, data={"token": text}, timeout=self.SUGGEST_TIMEOUT)
         if r.status_code != 200:
-            raise SuperdeskApiError.internalError("Unexpected return code from Grammalecte")
+            raise SuperdeskApiError.internalError(_("Unexpected return code from Grammalecte"))
 
         suggestions = r.json().get("suggestions", [])
         return {"suggestions": self.list2suggestions(suggestions)}
 
-    def suggest(self, text, language=None):
+    async def suggest(self, text, language=None):
         return self._suggest_cli(text) if self.use_cli else self._suggest_server(text)
 
     def _available_cli(self):
@@ -279,8 +280,8 @@ class Grammalecte(SpellcheckerBase):
         check_url = urljoin(self.base_url, PATH_CHECK)
         try:
             r = requests.post(check_url, data={"text": ""}, timeout=self.CHECK_TIMEOUT)
-        except Exception as e:
-            logger.warning("can't request Grammalecte URL ({check_url}): {e}".format(check_url=check_url, e=e))
+        except Exception:
+            logger.warning("can't request Grammalecte URL ({check_url})".format(check_url=check_url))
             return False
         if r.status_code != 200:
             logger.warning(
@@ -306,3 +307,7 @@ class Grammalecte(SpellcheckerBase):
         except Exception as e:
             logger.warning("Can't check Grammalecte availability: {e}".format(e=e))
             return False
+
+
+def init_app(app):
+    Grammalecte(app)

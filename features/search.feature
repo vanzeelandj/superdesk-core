@@ -133,7 +133,7 @@ Feature: Search Feature
         Then we get list with 1 items
         When we get "/archived/123:2"
         Then we get response code 200
-        When we login as user "foo" with password "bar" and user type "user"
+        When we login as user "foo" with password "barword" and user type "administrator"
         When we get "/search"
         Then we get list with 0 items
         When we get "/archive/#archive._id#"
@@ -206,7 +206,7 @@ Feature: Search Feature
         Then we get list with 1 items
         When we get "/archive/#archive._id#"
         Then we get response code 200
-        When we login as user "foo" with password "bar" and user type "user"
+        When we login as user "foo" with password "barword" and user type "user"
         When we get "/search"
         Then we get list with 0 items
         When we get "/archive/#archive._id#"
@@ -218,7 +218,7 @@ Feature: Search Feature
         Then we get list with 1 items
         When we get "/archive/#archive._id#"
         Then we get response code 200
-        When we login as user "foo" with password "bar" and user type "user"
+        When we login as user "foo" with password "barword" and user type "user"
         When we get "/search"
         Then we get list with 0 items
         When we get "/published"
@@ -354,6 +354,14 @@ Feature: Search Feature
             }
         ]
         """
+        And "ingest"
+        """
+        [{"guid": "1","headline": "test-ingested","body_html": "test-body"}]
+        """
+        And "published"
+        """
+        [{"_id": "1","headline": "test-published","body_html": "test-body", "state": "published"}]
+        """
         When we get "/search?source={"query": {"filtered": {"query": {"query_string": {"query": "(foo)", "lenient": true, "default_operator": "AND"}}}}}"
         Then we get list with 1 items
         """
@@ -432,6 +440,42 @@ Feature: Search Feature
             ]
         }
         """
+        When we get "/archive?es_highlight=1&source={"query": {"filtered": {"query": {"query_string": {"query": "(foo)", "lenient": true, "default_operator": "AND"}}}}}"
+        Then we get list with 1 items
+        """
+        {
+            "_items": [{"guid": "1", "state": "in_progress", "task": {"desk": "#desks._id#"},
+                        "headline": "Foo", "body_html": "foo",
+                        "es_highlight": {
+                            "headline": ["<span class=\"es-highlight\">Foo</span>"],
+                            "body_html": ["<span class=\"es-highlight\">foo</span>"]
+                        }}]
+        }
+        """
+        When we get "/ingest?es_highlight=1&source={"query": {"filtered": {"query": {"query_string": {"query": "(test)", "lenient": true, "default_operator": "AND"}}}}}"
+        Then we get list with 1 items
+        """
+        {
+            "_items": [{"guid": "1", "state": "ingested",
+                        "headline": "test-ingested", "body_html": "test-body",
+                        "es_highlight": {
+                            "body_html": ["<span class=\"es-highlight\">test</span>-body"],
+                            "headline": ["<span class=\"es-highlight\">test</span>-ingested"]
+                        }}]
+        }
+        """
+        When we get "/published?es_highlight=1&source={"query": {"filtered": {"query": {"query_string": {"query": "(test)", "lenient": true, "default_operator": "AND"}}}}}"
+        Then we get list with 1 items
+        """
+        {
+            "_items": [{"_id": "1", "state": "published",
+                        "headline": "test-published", "body_html": "test-body",
+                        "es_highlight": {
+                            "body_html": ["<span class=\"es-highlight\">test</span>-body"],
+                            "headline": ["<span class=\"es-highlight\">test</span>-published"]
+                        }}]
+        }
+        """
 
     @auth
     Scenario: Search items with projections
@@ -474,3 +518,75 @@ Feature: Search Feature
         Then we get response code 200
         When we get "archived"
         Then we get list with 1 items
+
+    @auth
+    Scenario: Search by headline and body html containing accent word
+        Given "desks"
+        """
+        [{"name": "Sports Desk", "content_expiry": 60}]
+        """
+        Given "archive"
+        """
+        [{"guid": "1", "state": "in_progress", "task": {"desk": "#desks._id#"},
+         "headline": "foo", "body_html": "foo"},
+        {"guid": "2", "state": "in_progress", "task": {"desk": "#desks._id#"},
+         "headline": "bar", "body_html": "bar"},
+        {"guid": "3", "state": "in_progress", "task": {"desk": "#desks._id#"},
+         "headline": "još test", "body_html": "foo"},
+        {"guid": "4", "state": "in_progress", "task": {"desk": "#desks._id#"},
+         "headline": "bar", "body_html": "još test"}]
+        """
+        When we get "/search?source={"query": {"filtered": {"query": {"query_string": {"query": "(jos)", "lenient": true, "default_operator": "AND"}}}}}"
+        Then we get list with 2 items
+        """
+        {
+            "_items": [
+                {"guid": "3", "state": "in_progress", "task": {"desk": "#desks._id#"},
+                    "headline": "još test", "body_html": "foo"},
+                {"guid": "4", "state": "in_progress", "task": {"desk": "#desks._id#"},
+                    "headline": "bar", "body_html": "još test"}
+            ]
+        }
+        """
+
+    @auth
+    Scenario: Search by multiple words each matching in different field
+        Given "desks"
+        """
+        [{"name": "Sports Desk", "content_expiry": 60}]
+        """
+        Given "archive"
+        """
+        [
+            {
+                "guid": "1",
+                "state": "in_progress",
+                "task": {"desk": "#desks._id#"},
+                "headline": "headline",
+                "body_html": "body"
+            },
+            {
+                "guid": "2",
+                "state": "in_progress",
+                "task": {"desk": "#desks._id#"},
+                "headline": "something completely different",
+                "body_html": "body"
+            },
+            {
+                "guid": "3",
+                "state": "in_progress",
+                "task": {"desk": "#desks._id#"},
+                "headline": "headline",
+                "body_html": "something completely different"
+            }
+        ]
+        """
+        When we get "/search?source={"query": {"filtered": {"query": {"query_string": {"query": "headline body", "lenient": true, "default_operator": "AND"}}}}}"
+        Then we get list with 1 items
+        """
+        {
+            "_items": [
+                {"guid": "1"}
+            ]
+        }
+        """

@@ -10,10 +10,12 @@
 
 import cProfile
 import logging
+
+from quart_babel import gettext as _
+
+from superdesk.resource_fields import ID_FIELD
 from superdesk.errors import SuperdeskApiError
 from superdesk.services import BaseService
-
-from eve.utils import config
 
 
 logger = logging.getLogger(__name__)
@@ -49,7 +51,7 @@ class ProfilingService(BaseService):
 
     def on_create(self, docs):
         for doc in docs:
-            doc[config.ID_FIELD] = doc["name"]
+            doc[ID_FIELD] = doc["name"]
 
     def delete(self, lookup):
         """
@@ -73,5 +75,5 @@ class ProfilingService(BaseService):
         sort_fields = req.sort.split(",")
         for field in sort_fields:
             if field not in self.SORT_FIELDS:
-                raise SuperdeskApiError.badRequestError("Invalid sort field %s" % field)
+                raise SuperdeskApiError.badRequestError(_("Invalid sort field {field}").format(field=field))
         return sort_fields

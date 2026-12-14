@@ -11,11 +11,15 @@
 
 import os
 from unittest import mock
-from superdesk.tests import TestCase
-from superdesk.io.feeding_services import http_base_service
+from copy import deepcopy
+import re
+
 from superdesk.io.feeding_services import ap
 from superdesk.io.feed_parsers import newsml_2_0
-from copy import deepcopy
+
+from superdesk.tests import TestCase
+from superdesk.tests.http_mocks import mock_http, CallbackResult
+
 
 PREFIX = "test_superdesk_"
 PROVIDER = {
@@ -31,31 +35,33 @@ PROVIDER = {
 
 
 class APTestCase(TestCase):
-    def setUp(self):
-        super().setUp()
-        with self.app.app_context():
-            vocab = [{}]
-            self.app.data.insert("vocabularies", vocab)
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        mock_http(self).get(re.compile(r".*"), callback=self.mock_requests, repeat=True)
+
+    def mock_requests(self, url, **kwargs) -> CallbackResult:
         dirname = os.path.dirname(os.path.realpath(__file__))
         fixture = os.path.normpath(os.path.join(dirname, "../fixtures", "ap.xml"))
         with open(fixture, "rb") as f:
-            self.feed_raw = f.read()
+            feed_raw = f.read()
 
-    @mock.patch.object(http_base_service, "requests")
+        return CallbackResult(
+            status=200,
+            body=feed_raw,
+            content_type="application/xml",
+        )
+
     @mock.patch.object(ap.APFeedingService, "get_feed_parser")
-    def test_feeding(self, get_feed_parser, requests):
+    async def test_feeding(self, get_feed_parser):
         get_feed_parser.return_value = newsml_2_0.NewsMLTwoFeedParser()
-        mock_get = requests.get.return_value
-        mock_get.content = self.feed_raw
         provider = deepcopy(PROVIDER)
         service = ap.APFeedingService()
         service.provider = provider
-        items = service._update(provider, {})[0]
+        items = (await service._update(provider, {}))[0]
         self.assertEqual(len(items), 3)
 
-    @mock.patch.object(http_base_service, "requests")
     @mock.patch.object(ap.APFeedingService, "get_feed_parser")
-    def test_items_order(self, get_feed_parser, requests):
+    async def test_items_order(self, get_feed_parser):
         """Test that items are reversed on first call (SDESK-4372)
 
         Items of a new provider must be in reverse chronological order
@@ -65,8 +71,6 @@ class APTestCase(TestCase):
         """
         feed_parser = newsml_2_0.NewsMLTwoFeedParser()
         get_feed_parser.return_value = feed_parser
-        mock_get = requests.get.return_value
-        mock_get.content = self.feed_raw
         provider = deepcopy(PROVIDER)
         service = ap.APFeedingService()
         service.provider = provider
@@ -74,7 +78,7 @@ class APTestCase(TestCase):
         self.assertNotIn("private", provider)
         with mock.patch.object(feed_parser, "parse"):
             update = {}
-            items = service._update(provider, update)[0]
+            items = (await service._update(provider, update))[0]
             items.reverse.assert_called_once_with()
             provider.update(update)
 
@@ -82,5 +86,5 @@ class APTestCase(TestCase):
         # private data must now be present
         self.assertIn("private", provider)
         with mock.patch.object(feed_parser, "parse"):
-            items = service._update(provider, {})[0]
+            items = (await service._update(provider, {}))[0]
             items.reverse.assert_not_called()

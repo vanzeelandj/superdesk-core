@@ -186,8 +186,7 @@ Feature: Rewrite content
       {"desk_id": "#desks._id#"}
       """
       When we get "/archive/#REWRITE_ID#"
-      Then there is no "body_html" in response
-      And we get existing resource
+      Then we get existing resource
       """
       {
         "_id": "#REWRITE_ID#",
@@ -683,6 +682,21 @@ Feature: Rewrite content
         }
         """
 
+        When we publish "#archive._id#" with "publish" type and "published" state
+        """
+        {"publish_schedule": "#DATE+2#"}
+        """
+        Then we get OK response
+
+        When we publish "#REWRITE_ID#" with "publish" type and "published" state
+        Then we get error 400
+
+        When we publish "#REWRITE_ID#" with "publish" type and "published" state
+        """
+        {"publish_schedule": "#DATE+3#"}
+        """
+        Then we get OK response
+
     @auth
     Scenario: Cannot create rewrite of a rewrite if the original rewrite is not published
         Given the "validators"
@@ -834,6 +848,7 @@ Feature: Rewrite content
                 "name":"digital","media_type":"media",
                 "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10},
                 "email": "test@test.com",
+                "is_active": true,
                 "products": ["#products._id#"],
                 "destinations":[
                     {"name":"Test","format": "nitf",
@@ -847,6 +862,7 @@ Feature: Rewrite content
                 "name":"wire","media_type":"media",
                 "subscriber_type": "wire", "sequence_num_settings":{"min" : 1, "max" : 10},
                 "email": "test@test.com",
+                "is_active": true,
                 "products": ["#products._id#"],
                 "destinations":[
                     {"name":"Test","format": "nitf",
@@ -873,9 +889,9 @@ Feature: Rewrite content
         """
         {
             "_items": [
-              {"state": "pending", "content_type": "text",
+              {"state": "success", "content_type": "text",
               "subscriber_id": "#digital#", "item_id": "123", "item_version": 2},
-              {"state": "pending", "content_type": "text",
+              {"state": "success", "content_type": "text",
               "subscriber_id": "#wire#", "item_id": "123", "item_version": 2}
             ]
         }
@@ -888,9 +904,9 @@ Feature: Rewrite content
         """
         {
             "_items": [
-              {"state": "pending", "content_type": "text",
+              {"state": "success", "content_type": "text",
               "subscriber_id": "#wire#", "item_id": "123", "item_version": 2},
-              {"state": "pending", "content_type": "text",
+              {"state": "success", "content_type": "text",
               "subscriber_id": "#wire#", "item_id": "#REWRITE_ID#", "item_version": 3}
             ]
         }
@@ -953,6 +969,7 @@ Feature: Rewrite content
                 "name":"digital","media_type":"media",
                 "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10},
                 "email": "test@test.com",
+                "is_active": true,
                 "products": ["#products._id#"],
                 "destinations":[
                     {"name":"Test","format": "nitf",
@@ -966,6 +983,7 @@ Feature: Rewrite content
                 "name":"wire","media_type":"media",
                 "subscriber_type": "wire", "sequence_num_settings":{"min" : 1, "max" : 10},
                 "email": "test@test.com",
+                "is_active": true,
                 "products": ["#products._id#"],
                 "destinations":[
                     {"name":"Test","format": "nitf",
@@ -981,9 +999,9 @@ Feature: Rewrite content
         """
         {
             "_items": [
-              {"state": "pending", "content_type": "text",
+              {"state": "success", "content_type": "text",
               "subscriber_id": "#digital#", "item_id": "123", "item_version": 2},
-              {"state": "pending", "content_type": "text",
+              {"state": "success", "content_type": "text",
               "subscriber_id": "#wire#", "item_id": "123", "item_version": 2}
             ]
         }
@@ -1007,9 +1025,9 @@ Feature: Rewrite content
         """
         {
             "_items": [
-              {"state": "pending", "content_type": "text",
+              {"state": "success", "content_type": "text",
               "subscriber_id": "#wire#", "item_id": "123", "item_version": 2},
-              {"state": "pending", "content_type": "text",
+              {"state": "success", "content_type": "text",
               "subscriber_id": "#wire#", "item_id": "#REWRITE_ID#", "item_version": 3}
             ]
         }
@@ -1093,6 +1111,7 @@ Feature: Rewrite content
                 "name":"digital","media_type":"media",
                 "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10},
                 "email": "test@test.com",
+                "is_active": true,
                 "products": ["#product1#"],
                 "destinations":[
                     {"name":"Test","format": "nitf",
@@ -1106,6 +1125,7 @@ Feature: Rewrite content
                 "name":"wire","media_type":"media",
                 "subscriber_type": "wire", "sequence_num_settings":{"min" : 1, "max" : 10},
                 "email": "test@test.com",
+                "is_active": true,
                 "products": ["#product2#"],
                 "destinations":[
                     {"name":"Test","format": "nitf",
@@ -1121,7 +1141,7 @@ Feature: Rewrite content
         """
         {
             "_items": [
-              {"state": "pending", "content_type": "text",
+              {"state": "success", "content_type": "text",
               "subscriber_id": "#digital#", "item_id": "123", "item_version": 2}
             ]
         }
@@ -1145,9 +1165,9 @@ Feature: Rewrite content
         """
         {
             "_items": [
-              {"state": "pending", "content_type": "text",
+              {"state": "success", "content_type": "text",
               "subscriber_id": "#digital#", "item_id": "123", "item_version": 2},
-              {"state": "pending", "content_type": "text",
+              {"state": "success", "content_type": "text",
               "subscriber_id": "#wire#", "item_id": "#REWRITE_ID#", "item_version": 3}
             ]
         }
@@ -1231,6 +1251,7 @@ Feature: Rewrite content
                 "name":"digital","media_type":"media",
                 "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10},
                 "email": "test@test.com",
+                "is_active": true,
                 "products": ["#product2#"],
                 "destinations":[
                     {"name":"Test","format": "nitf",
@@ -1244,6 +1265,7 @@ Feature: Rewrite content
                 "name":"wire","media_type":"media",
                 "subscriber_type": "wire", "sequence_num_settings":{"min" : 1, "max" : 10},
                 "email": "test@test.com",
+                "is_active": true,
                 "products": ["#product1#"],
                 "destinations":[
                     {"name":"Test","format": "nitf",
@@ -1259,7 +1281,7 @@ Feature: Rewrite content
         """
         {
             "_items": [
-              {"state": "pending", "content_type": "text",
+              {"state": "success", "content_type": "text",
               "subscriber_id": "#wire#", "item_id": "123", "item_version": 2}
             ]
         }
@@ -1283,11 +1305,11 @@ Feature: Rewrite content
         """
         {
             "_items": [
-              {"state": "pending", "content_type": "text",
+              {"state": "success", "content_type": "text",
               "subscriber_id": "#wire#", "item_id": "123", "item_version": 2},
-              {"state": "pending", "content_type": "text", "item_id": "#REWRITE_ID#",
+              {"state": "success", "content_type": "text", "item_id": "#REWRITE_ID#",
               "subscriber_id": "#digital#", "item_version": 3},
-              {"state": "pending", "content_type": "text",
+              {"state": "success", "content_type": "text",
               "subscriber_id": "#wire#", "item_id": "#REWRITE_ID#", "item_version": 3}
             ]
         }
@@ -1371,6 +1393,7 @@ Feature: Rewrite content
                 "name":"digital","media_type":"media",
                 "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10},
                 "email": "test@test.com",
+                "is_active": true,
                 "products": ["#product2#"],
                 "destinations":[
                     {"name":"Test","format": "nitf",
@@ -1384,6 +1407,7 @@ Feature: Rewrite content
                 "name":"wire","media_type":"media",
                 "subscriber_type": "wire", "sequence_num_settings":{"min" : 1, "max" : 10},
                 "email": "test@test.com",
+                "is_active": true,
                 "products": ["#product1#"],
                 "destinations":[
                     {"name":"Test","format": "nitf",
@@ -1399,7 +1423,7 @@ Feature: Rewrite content
         """
         {
             "_items": [
-              {"state": "pending", "content_type": "text",
+              {"state": "success", "content_type": "text",
               "subscriber_id": "#wire#", "item_id": "123", "item_version": 2}
             ]
         }
@@ -1424,11 +1448,11 @@ Feature: Rewrite content
         """
         {
             "_items": [
-              {"state": "pending", "content_type": "text",
+              {"state": "success", "content_type": "text",
               "subscriber_id": "#wire#", "item_id": "123", "item_version": 2},
-              {"state": "pending", "content_type": "text", "item_id": "#rewrite1#",
+              {"state": "success", "content_type": "text", "item_id": "#rewrite1#",
               "subscriber_id": "#digital#", "item_version": 3},
-              {"state": "pending", "content_type": "text",
+              {"state": "success", "content_type": "text",
               "subscriber_id": "#wire#", "item_id": "#rewrite1#", "item_version": 3}
             ]
         }
@@ -1453,15 +1477,15 @@ Feature: Rewrite content
         """
         {
             "_items": [
-              {"state": "pending", "content_type": "text",
+              {"state": "success", "content_type": "text",
               "subscriber_id": "#wire#", "item_id": "123", "item_version": 2},
-              {"state": "pending", "content_type": "text",
+              {"state": "success", "content_type": "text",
               "item_id": "#rewrite1#", "subscriber_id": "#digital#", "item_version": 3},
-              {"state": "pending", "content_type": "text", "subscriber_id": "#wire#",
+              {"state": "success", "content_type": "text", "subscriber_id": "#wire#",
               "item_id": "#rewrite1#", "item_version": 3},
-              {"state": "pending", "content_type": "text", "item_id": "#rewrite2#",
+              {"state": "success", "content_type": "text", "item_id": "#rewrite2#",
               "subscriber_id": "#digital#", "item_version": 3},
-              {"state": "pending", "content_type": "text",
+              {"state": "success", "content_type": "text",
               "subscriber_id": "#wire#", "item_id": "#rewrite2#", "item_version": 3}
             ]
         }
@@ -1715,8 +1739,7 @@ Feature: Rewrite content
       {"desk_id": "#desks._id#"}
       """
       When we get "/archive/#REWRITE_ID#"
-      Then there is no "body_html" in response
-      And we get existing resource
+      Then we get existing resource
       """
       {
         "_id": "#REWRITE_ID#",
@@ -1748,8 +1771,8 @@ Feature: Rewrite content
       And "ingest_providers"
       """
       [
-        { "_id": "1", "name": "agency", "source": "YYY"},
-        { "_id": "2", "name": "agency", "source": "XXX"}
+        { "_id": "1", "name": "agency1", "source": "YYY"},
+        { "_id": "2", "name": "agency2", "source": "XXX"}
       ]
       """
       And the "validators"
@@ -2430,7 +2453,7 @@ Feature: Rewrite content
         Then we get OK response
 
     @auth
-    Scenario: Sync editor fields when linking updates
+    Scenario: Sync editor3 fields when linking updates
         Given "desks"
         """
         [{"name": "Sports"}]
@@ -2445,14 +2468,22 @@ Feature: Rewrite content
           }}
         ]
         """
+        And "vocabularies"
+        """
+        [
+          {"_id": "subheadline", "field_options": {"single": true}},
+          {"_id": "only1", "field_options": {"single": true}},
+          {"_id": "only2", "field_options": {"single": true}}
+        ]
+        """
         And "archive"
         """
         [
           {
-            "guid": "1", "type": "text", "headline": "item 1", "_current_version": 1, "state": "fetched",
+            "guid": "1", "type": "text", "headline": "headline 1", "_current_version": 1, "state": "fetched",
             "profile": "story",
             "task": {"desk": "#desks._id#", "stage": "#desks.incoming_stage#", "user": "#CONTEXT_USER_ID#"},
-            "body_html": "body 1", "extra": {"subheadline": "subhead 1"},
+            "body_html": "<p>body 1</p>", "extra": {"subheadline": "subhead 1"},
             "fields_meta": {
               "extra>subheadline": {
                 "draftjsState": [
@@ -2461,20 +2492,70 @@ Feature: Rewrite content
                       "text": "subhead 1"}
                   ]}
                 ]
+              },
+              "body_html": {
+                "draftjsState": [
+                  {"blocks": [
+                    { "type": "unstyled",
+                      "text": "body 1"}
+                  ]}
+                ]
+              },
+              "headline": {
+                "draftjsState": [
+                  {"blocks": [
+                    { "type": "unstyled",
+                      "text": "headline 1"}
+                  ]}
+                ]
               }
             }
           },
           {
-            "guid": "2", "type": "text", "headline": "item 2", "_current_version": 1, "state": "fetched",
+            "guid": "2", "type": "text", "headline": "headline 2", "_current_version": 1, "state": "fetched",
             "profile": "story",
             "task": {"desk": "#desks._id#", "stage": "#desks.incoming_stage#", "user": "#CONTEXT_USER_ID#"},
-            "body_html": "body 2", "extra": {"subheadline": "subhead 2"},
+            "body_html": "body 2", "extra": {"subheadline": "subhead 2", "only2": "only2", "empty": ""},
             "fields_meta": {
               "extra>subheadline": {
                 "draftjsState": [
                   {"blocks": [
                     { "type": "unstyled",
                       "text": "subhead 2"}
+                  ]}
+                ]
+              },
+              "extra>only2": {
+                "draftjsState": [
+                  {"blocks": [
+                    { "type": "unstyled",
+                      "text": "only2"}
+                  ]}
+                ]
+              },
+              "extra>empty": {
+                "draftjsState": [
+                  {"blocks": [
+                    { "type": "unstyled",
+                      "text": "",
+                      "entityRanges": []
+                    }
+                  ]}
+                ]
+              },
+              "body_html": {
+                "draftjsState": [
+                  {"blocks": [
+                    { "type": "unstyled",
+                      "text": "body 2"}
+                  ]}
+                ]
+              },
+              "headline": {
+                "draftjsState": [
+                  {"blocks": [
+                    { "type": "unstyled",
+                      "text": "headline 2"}
                   ]}
                 ]
               }
@@ -2485,8 +2566,9 @@ Feature: Rewrite content
         When we rewrite "2"
         """
         {"update": {
-            "_id": "1", "guid": "1", "body_html": "body 1", "extra": {"subheadline": "subhead 1"},
-            "profile": "story", "type": "text",
+            "_id": "1", "guid": "1", "body_html": "<p>body 1</p>",
+            "extra": {"subheadline": "subhead 1", "only1": "only1", "empty": "not empty here"},
+            "profile": "story", "type": "text", "headline": "headline 1",
             "fields_meta": {
               "extra>subheadline": {
                 "draftjsState": [
@@ -2494,6 +2576,31 @@ Feature: Rewrite content
                     {
                       "type": "unstyled",
                       "text": "subhead 1"}
+                  ]}
+                ]
+              },
+              "extra>only1": {
+                "draftjsState": [
+                  {"blocks": [
+                    {
+                      "type": "unstyled",
+                      "text": "only1"}
+                  ]}
+                ]
+              },
+              "body_html": {
+                "draftjsState": [
+                  {"blocks": [
+                    { "type": "unstyled",
+                      "text": "body 1"}
+                  ]}
+                ]
+              },
+              "headline": {
+                "draftjsState": [
+                  {"blocks": [
+                    { "type": "unstyled",
+                      "text": "headline 1"}
                   ]}
                 ]
               }
@@ -2505,15 +2612,53 @@ Feature: Rewrite content
         Then we get existing resource
         """
         {
-          "extra": {"subheadline": "subhead 2"},
+          "extra": {"subheadline": "subhead 1", "only1": "only1", "only2": "only2", "empty": "not empty here"},
+          "headline": "headline 1",
+          "body_html": "<p>body 1</p>",
           "fields_meta": {
             "extra>subheadline": {
               "draftjsState": [{
                 "blocks": [
-                  {"type": "unstyled", "text": "subhead 2"}
+                  {
+                    "type": "unstyled",
+                    "text": "subhead 1"
+                  }
                 ]
               }]
-            }
+            },
+            "extra>only1": {
+                "draftjsState": [
+                  {"blocks": [
+                    {
+                      "type": "unstyled",
+                      "text": "only1"}
+                  ]}
+                ]
+            },
+            "extra>only2": {
+                "draftjsState": [
+                  {"blocks": [
+                    { "type": "unstyled",
+                      "text": "only2"}
+                  ]}
+                ]
+              },
+            "body_html": {
+                "draftjsState": [
+                  {"blocks": [
+                    { "type": "unstyled",
+                      "text": "body 1"}
+                  ]}
+                ]
+              },
+              "headline": {
+                "draftjsState": [
+                  {"blocks": [
+                    { "type": "unstyled",
+                      "text": "headline 1"}
+                  ]}
+                ]
+              }
           }
         }
         """

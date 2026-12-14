@@ -8,47 +8,70 @@
 # AUTHORS and LICENSE files distributed with this source code, or
 # at https://www.sourcefabric.org/superdesk/license
 
+from typing import Awaitable
 import logging
+
 from lxml import etree
+from typing import List, Type
 from superdesk.metadata.item import ITEM_TYPE, CONTENT_TYPE, FORMATS, FORMAT
 from superdesk.etree import parse_html
 from superdesk.text_utils import get_text
-from superdesk.publish import registered_transmitters
 
-formatters = []
+formatters = []  # type: List[Type[Formatter]]
+
 logger = logging.getLogger(__name__)
 
-
-class FormatterRegistry(type):
-    """Registry metaclass for formatters."""
-
-    def __init__(cls, name, bases, attrs):
-        """Register sub-classes of Formatter class when defined."""
-        super(FormatterRegistry, cls).__init__(name, bases, attrs)
-        if name != "Formatter":
-            formatters.append(cls)
+FormatReturnType = list[tuple[int, str] | dict]
 
 
-class Formatter(metaclass=FormatterRegistry):
+class Formatter:
     """Base Formatter class for all types of Formatters like News ML 1.2, News ML G2, NITF, etc."""
 
-    def __init__(self):
+    type: str
+
+    # If name is set it will be visible in UI.
+    # Set to `None` for base classes which are
+    # extended later and shouldn't be used on its own.
+    name: str | None
+    #: If set, formatted article will be re-used between destinations and subscribers.
+    use_cache: bool = True
+
+    can_preview: bool = False
+    can_export: bool = False
+    destination: dict | None = None
+    subscriber: dict | None = None
+
+    def __init__(self) -> None:
         self.can_preview = False
         self.can_export = False
         self.destination = None
         self.subscriber = None
 
-    def format(self, article, subscriber, codes=None):
-        """Formats the article and returns the transformed string"""
+    def __init_subclass__(cls, **kwargs) -> None:
+        super().__init_subclass__(**kwargs)
+        formatters.append(cls)
+
+    def format(
+        self, article: dict, subscriber: dict | None, codes: list | None = None
+    ) -> FormatReturnType | Awaitable[FormatReturnType]:
+        """Formats the article.
+
+        :param article: Article to format.
+        :param subscriber: Subscriber to the article.
+        :param codes: Selector codes.
+        :return: list of formatted article, either as a tuple of publish sequence number
+            and formatted article, or as a dict
+        :raises FormatterError: if the formatter fails to format an article
+        """
         raise NotImplementedError()
 
     def export(self, article, subscriber, codes=None):
         """Formats the article and returns the output string for export"""
         raise NotImplementedError()
 
-    def can_format(self, format_type, article):
+    def can_format(self, format_type: str, article) -> bool:
         """Test if formatter can format for given article."""
-        raise NotImplementedError()
+        return self.type == format_type
 
     def append_body_footer(self, article):
         """
@@ -132,24 +155,15 @@ class Formatter(metaclass=FormatterRegistry):
         self.destination = destination
         self.subscriber = subscriber
 
-    def _publish_media(self, media):
-        if self.destination:
-            try:
-                transmitter = registered_transmitters[self.destination["delivery_type"]]
-            except KeyError:
-                logger.warning("Missing transmitter for destination %s", self.destination)
-            else:
-                return transmitter.transmit_media(media, self.subscriber, self.destination)
 
-
-def get_formatter(format_type, article):
-    for formatter_cls in formatters:
-        formatter_instance = formatter_cls()
+def get_formatter(format_type: str, article: dict) -> Formatter | None:
+    for formatter_instance in get_all_formatters():
         if formatter_instance.can_format(format_type, article):
             return formatter_instance
+    return None
 
 
-def get_all_formatters():
+def get_all_formatters() -> List[Formatter]:
     """Return all formatters registered."""
     return [formatter_cls() for formatter_cls in formatters]
 

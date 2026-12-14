@@ -231,7 +231,7 @@ Feature: Duplication of Content
 
     @auth
     Scenario: User can't duplicate content without a privilege
-      When we login as user "foo" with password "bar" and user type "user"
+      When we login as user "foo" with password "barword" and user type "user"
       """
       {"user_type": "user", "email": "foo.bar@foobar.org"}
       """
@@ -400,7 +400,7 @@ Feature: Duplication of Content
       """
       And we post to "marked_for_highlights"
       """
-      [{"highlights": "#highlights._id#", "marked_item": "123"}]
+      [{"highlights": ["#highlights._id#"], "marked_item": "123"}]
       """
       And we post to "/marked_for_desks" with success
       """
@@ -627,14 +627,32 @@ Feature: Duplication of Content
       """
 
     @auth
-    Scenario: Planning assignment is removed from an item on duplication
+    Scenario: Auto publish flag is removed on duplication
       When we patch given
       """
-      {"assignment_id": "1234"}
+      {"auto_publish": true}
       """
       When we post to "/archive/123/duplicate" with success
       """
       {"desk": "#desks._id#","type": "archive"}
       """
       When we get "/archive/#duplicate._id#"
-      Then we get "assignment_id" does not exist
+      Then we get "auto_publish" does not exist
+
+    @auth
+    Scenario: Duplicate preserves embargo and schedule when preserve flag is set
+      When we patch "/archive/123"
+      """
+      {"embargo": "#DATE+2#", "publish_schedule": "#DATE+1#", "schedule_settings": {"time_zone": "Europe/Helsinki"}}
+      """
+      Then we get response code 200
+      And we store response in "archive_with_schedule"
+      When we post to "/archive/123/duplicate" with success
+      """
+      {"desk": "#desks._id#","type": "archive", "preserve_embargo_and_schedule": true}
+      """
+      And we get "/archive/#duplicate._id#"
+      Then we get existing resource
+      """
+      {"embargo": "#archive_with_schedule.embargo#", "publish_schedule": "#archive_with_schedule.publish_schedule#", "schedule_settings": {"time_zone": "#archive_with_schedule.schedule_settings.time_zone#"}}
+      """

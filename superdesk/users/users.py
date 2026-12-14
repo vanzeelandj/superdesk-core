@@ -33,7 +33,12 @@ class UsersResource(Resource):
             "first_name": {"type": "string", "readonly": self.readonly},
             "last_name": {"type": "string", "readonly": self.readonly},
             "display_name": {"type": "string"},
-            "email": {"unique": True, "type": "email", "required": True, "coerce": lambda s: s.lower()},
+            "email": {
+                "unique": True,
+                "type": "email",
+                "email_is_required": True,
+                "coerce": lambda s: s.lower(),
+            },
             "phone": {"type": "string", "nullable": True},
             "job_title": {
                 "type": "string",
@@ -85,9 +90,10 @@ class UsersResource(Resource):
                 "schema": {},
                 "allow_unknown": True,
             },
-            "user_type": {"type": "string", "allowed": ["user", "administrator"], "default": "user"},
+            "user_type": {"type": "string", "allowed": ["user", "administrator", "external"], "default": "user"},
             "is_support": {"type": "boolean", "default": False},
             "is_author": {"type": "boolean", "default": True},
+            "private": {"type": "boolean", "default": False, "nullable": True},
             "is_active": {"type": "boolean", "default": True},
             "is_enabled": {"type": "boolean", "default": True},
             "needs_activation": {"type": "boolean", "default": True},
@@ -150,5 +156,8 @@ class UsersResource(Resource):
             "first_name_1_last_name_-1": [("first_name", 1), ("last_name", -1)],
         }
 
+        self.collation = True
+
         self.privileges = {"POST": "users", "DELETE": "users", "PATCH": "users"}
+        self.sensitive_fields = ["password", "session_preferences"]
         super().__init__(endpoint_name, app=app, service=service, endpoint_schema=endpoint_schema)

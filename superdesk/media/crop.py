@@ -10,12 +10,14 @@
 import json
 
 from eve.utils import ParsedRequest
+from quart_babel import gettext as _
 
-import superdesk
 import logging
 from copy import deepcopy
-from flask import current_app as app
-from superdesk import get_resource_service, config
+
+from superdesk.core import get_current_app
+from superdesk.resource_fields import ID_FIELD
+from superdesk import get_resource_service
 from superdesk.errors import SuperdeskApiError
 from superdesk.media.media_operations import crop_image, process_file_from_stream
 from superdesk.upload import url_for_media
@@ -27,7 +29,6 @@ logger = logging.getLogger(__name__)
 
 
 class CropService:
-
     crop_sizes = []
 
     def validate_crop(self, original, updates, crop_name):
@@ -46,21 +47,23 @@ class CropService:
         """
         # Check if type is picture
         if original[ITEM_TYPE] != CONTENT_TYPE.PICTURE:
-            raise SuperdeskApiError.badRequestError(message="Only images can be cropped!")
+            raise SuperdeskApiError.badRequestError(message=_("Only images can be cropped!"))
 
         # Check if the renditions exists
         if not original.get("renditions"):
-            raise SuperdeskApiError.badRequestError(message="Missing renditions!")
+            raise SuperdeskApiError.badRequestError(message=_("Missing renditions!"))
 
         # Check if the original rendition exists
         if not original.get("renditions").get("original"):
-            raise SuperdeskApiError.badRequestError(message="Missing original rendition!")
+            raise SuperdeskApiError.badRequestError(message=_("Missing original rendition!"))
 
         # Check if the crop name is valid
         crop = self.get_crop_by_name(crop_name)
         crop_data = updates.get("renditions", {}).get(crop_name, {})
         if not crop and "CropLeft" in crop_data:
-            raise SuperdeskApiError.badRequestError(message="Unknown crop name! (name=%s)" % crop_name)
+            raise SuperdeskApiError.badRequestError(
+                message=_("Unknown crop name! (name={name})").format(name=crop_name)
+            )
 
         self._validate_values(crop_data)
         self._validate_poi(original, updates, crop_name)
@@ -73,7 +76,9 @@ class CropService:
                 try:
                     crop[field] = int(crop[field])
                 except (TypeError, ValueError):
-                    raise SuperdeskApiError.badRequestError("Invalid value for %s in renditions" % field)
+                    raise SuperdeskApiError.badRequestError(
+                        _("Invalid value for {field} in renditions").format(field=field)
+                    )
 
     def _validate_poi(self, original, updates, crop_name):
         """Validate the crop point of interest in the renditions dictionary for the given crop
@@ -123,19 +128,19 @@ class CropService:
         height = doc["CropBottom"] - doc["CropTop"]
         if not (crop.get("width") or crop.get("height") or crop.get("ratio")):
             raise SuperdeskApiError.badRequestError(
-                message="Crop data are missing. width, height or ratio need to be defined"
+                message=_("Crop data are missing. width, height or ratio need to be defined")
             )
         if crop.get("width") and crop.get("height"):
             expected_crop_width = int(crop["width"])
             expected_crop_height = int(crop["height"])
             if width < expected_crop_width or height < expected_crop_height:
                 raise SuperdeskApiError.badRequestError(
-                    message="Wrong crop size. Minimum crop size is {}x{}.".format(crop["width"], crop["height"])
+                    message=_("Wrong crop size. Minimum crop size is {}x{}.").format(crop["width"], crop["height"])
                 )
                 doc_ratio = round(width / height, 1)
                 spec_ratio = round(expected_crop_width / expected_crop_height, 1)
                 if doc_ratio != spec_ratio:
-                    raise SuperdeskApiError.badRequestError(message="Wrong aspect ratio!")
+                    raise SuperdeskApiError.badRequestError(message=_("Wrong aspect ratio!"))
         elif crop.get("ratio"):
             ratio = crop.get("ratio")
             if type(ratio) not in [int, float]:
@@ -143,7 +148,9 @@ class CropService:
                 ratio = int(ratio[0]) / int(ratio[1])
             if abs((width / height) - ratio) > 0.1:
                 raise SuperdeskApiError.badRequestError(
-                    message="Ratio %s is not respected. We got %f" % (crop.get("ratio"), abs((width / height)))
+                    message=_("Ratio {ratio} is not respected. We got {actual}").format(
+                        ratio=crop.get("ratio"), actual=abs((width / height))
+                    )
                 )
 
     def get_crop_by_name(self, crop_name):
@@ -152,11 +159,17 @@ class CropService:
         :param crop_name: Crop name
         :return: Matching crop or None
         """
-        if not self.crop_sizes:
-            self.crop_sizes = get_resource_service("vocabularies").find_one(req=None, _id="crop_sizes").get("items")
+
+        custom_crops = get_resource_service("vocabularies").find_one(req=None, _id="crop_sizes")
+        if not custom_crops:
+            # No custom crops defined, only ``RENDITIONS` config will be supported and used
+            return None
+        elif not self.crop_sizes:
+            # TODO-ASYNC[vocabularies]: Use VocabulariesService async service where when upgrading this module
+            self.crop_sizes = custom_crops.get("items")
 
         if not self.crop_sizes:
-            raise SuperdeskApiError.badRequestError(message="Crops sizes couldn't be loaded!")
+            raise SuperdeskApiError.badRequestError(message=_("Crops sizes couldn't be loaded!"))
 
         return next((c for c in self.crop_sizes if c.get("name", "").lower() == crop_name.lower()), None)
 
@@ -169,14 +182,14 @@ class CropService:
         :raises SuperdeskApiError.badRequestError
         :return dict: rendition
         """
-        original_file = app.media.fetch_rendition(original_image)
+        original_file = get_current_app().media.fetch_rendition(original_image)
         if not original_file:
-            raise SuperdeskApiError.badRequestError("Original file couldn't be found")
+            raise SuperdeskApiError.badRequestError(_("Original file couldn't be found"))
         try:
             cropped, out = crop_image(original_file, crop_name, crop_data)
             crop = self.get_crop_by_name(crop_name)
             if not cropped:
-                raise SuperdeskApiError.badRequestError("Saving crop failed.")
+                raise SuperdeskApiError.badRequestError(_("Saving crop failed."))
             # resize if needed
             if crop.get("width") or crop.get("height"):
                 out, width, height = _resize_image(
@@ -191,7 +204,7 @@ class CropService:
         except SuperdeskApiError:
             raise
         except Exception as ex:
-            raise SuperdeskApiError.badRequestError("Generating crop failed: {}".format(str(ex)))
+            raise SuperdeskApiError.badRequestError(_("Generating crop failed: {}").format(str(ex)))
 
     def _save_cropped_image(self, file_stream, original, doc):
         """Saves the cropped image and returns the crop dictionary
@@ -203,6 +216,7 @@ class CropService:
         :raises SuperdeskApiError.internalError
         """
         crop = {}
+        app = get_current_app()
         try:
             file_name, content_type, metadata = process_file_from_stream(
                 file_stream, content_type=original.get("mimetype")
@@ -224,7 +238,7 @@ class CropService:
                 app.media.delete(file_id)
             except Exception:
                 pass
-            raise SuperdeskApiError.internalError("Generating crop failed: {}".format(str(ex)), exception=ex)
+            raise SuperdeskApiError.internalError(_("Generating crop failed: {}").format(str(ex)), exception=ex)
 
     def _delete_crop_file(self, file_id):
         """Delete the crop file
@@ -232,7 +246,7 @@ class CropService:
         :param Object_id file_id: Object_Id of the file.
         """
         try:
-            app.media.delete(file_id)
+            get_current_app().media.delete(file_id)
         except Exception:
             logger.exception("Crop File cannot be deleted. File_Id {}".format(file_id))
 
@@ -246,7 +260,10 @@ class CropService:
             return
 
         update_renditions = updates.get("renditions", {})
-        renditions = deepcopy(original.get("renditions", {}))
+        # a freshly uploaded picture can have `renditions` set to None until the async
+        # rendition task populates it; normalise to a dict so the crop logic is safe.
+        original_renditions = original.get("renditions") or {}
+        renditions = deepcopy(original_renditions)
         # keep renditions updates (urls may have changed)
         renditions.update(update_renditions)
         renditions = {k: renditions[k] for k in renditions if renditions[k]}
@@ -255,7 +272,7 @@ class CropService:
             original_image = updates["renditions"]["original"]
         else:
             try:
-                original_image = original["renditions"]["original"]
+                original_image = original_renditions["original"]
             except KeyError:
                 return
 
@@ -263,7 +280,7 @@ class CropService:
             if not self.get_crop_by_name(key):
                 continue
 
-            original_crop = original.get("renditions", {}).get(key, {})
+            original_crop = original_renditions.get(key, {})
             fields = ("CropLeft", "CropTop", "CropRight", "CropBottom")
             crop_data = update_renditions.get(key, {})
             if any(crop_data.get(name) != original_crop.get(name) for name in fields) and not crop_data.get("media"):
@@ -320,14 +337,14 @@ class CropService:
         """
         update_renditions = updates.get("renditions", {})
         if original.get(ITEM_TYPE) == CONTENT_TYPE.PICTURE and update_renditions:
-            renditions = original.get("renditions", {})
+            renditions = original.get("renditions") or {}
             for key in update_renditions:
                 if self.get_crop_by_name(key) and update_renditions.get(key, {}).get("media") != renditions.get(
                     key, {}
                 ).get("media"):
                     self._delete_crop_file(renditions.get(key, {}).get("media"))
 
-    def update_media_references(self, updates, original, published=False):
+    async def update_media_references(self, updates, original, published=False):
         """Update the media references collection.
          When item (media item or associated media) is updated or created,
          media_references are created. These media_references are updated to published state
@@ -337,7 +354,7 @@ class CropService:
         :param dict original: Original item
         :param boolean published: True if publishing the item else False
         """
-        item_id = original.get(config.ID_FIELD)
+        item_id = original.get(ID_FIELD)
         references = {}
         if updates.get("renditions", original.get("renditions", {})):
             references = {item_id: updates.get("renditions", original.get("renditions", {}))}
@@ -348,7 +365,7 @@ class CropService:
                 return
 
             references = {
-                assoc.get(config.ID_FIELD): assoc.get("renditions")
+                assoc.get(ID_FIELD): assoc.get("renditions")
                 for assoc in associations.values()
                 if assoc and assoc.get("renditions")
             }
@@ -363,10 +380,12 @@ class CropService:
                     continue
 
                 media = str(rendition.get("media"))
-                reference = get_resource_service("media_references").find_one(req=None, item_id=item_id, media_id=media)
+                reference = await get_resource_service("media_references").find_one_async(
+                    req=None, item_id=item_id, media_id=media
+                )
                 if not reference:
                     try:
-                        get_resource_service("media_references").post(
+                        await get_resource_service("media_references").post_async(
                             [
                                 {
                                     "item_id": item_id,
@@ -385,10 +404,12 @@ class CropService:
 
         req = ParsedRequest()
         req.where = json.dumps({"item_id": item_id, "published": False})
-        refs = list(get_resource_service("media_references").get(req=req, lookup=None))
+        refs = await (await get_resource_service("media_references").get_async(req=req, lookup=None)).to_list()
         for ref in refs:
             try:
-                get_resource_service("media_references").patch(ref.get(config.ID_FIELD), updates={"published": True})
+                await get_resource_service("media_references").patch_async(
+                    ref.get(ID_FIELD), updates={"published": True}
+                )
             except Exception:
                 logger.exception(
                     "Failed to update media "

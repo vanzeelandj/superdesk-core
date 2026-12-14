@@ -8,13 +8,15 @@
 # AUTHORS and LICENSE files distributed with this source code, or
 # at https://www.sourcefabric.org/superdesk/license
 
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, Union
 
 from bson import ObjectId
 from eve.utils import str_to_date
+from pymongo.cursor import Cursor as MongoCursor
 from requests import Response
 from requests.exceptions import HTTPError
 
+from superdesk.core import get_current_app
 from superdesk.errors import SuperdeskApiError
 from superdesk.storage.superdesk_file import SuperdeskFile
 from sams_client import SamsClient
@@ -64,6 +66,29 @@ def get_file_from_sams(client: SamsClient, asset_id: ObjectId) -> Optional[SAMSF
     return None
 
 
+def get_image_from_sams(
+    client: SamsClient,
+    asset_id: ObjectId,
+    width: Optional[int] = None,
+    height: Optional[int] = None,
+    keep_proportions: Optional[bool] = True,
+) -> Optional[SAMSFileWrapper]:
+    asset = get_asset_from_sams(client, asset_id)
+
+    if asset:
+        response = client.images.download(asset_id, width, height, keep_proportions)
+
+        # If the Asset exists in SAMS, then so should the file
+        raise_sams_error(response)
+
+        asset["length"] = response.headers["Content-Length"]
+        asset["_etag"] = response.headers["ETag"].replace('"', "")
+
+        return SAMSFileWrapper(asset, response)
+
+    return None
+
+
 def get_asset_public_url(client: SamsClient, asset_id: ObjectId) -> Optional[str]:
     """Attempts to retrieve the public URL for the Asset"""
 
@@ -87,6 +112,14 @@ def get_default_set_id_for_upload(client: SamsClient, data: Dict[str, Any]) -> O
         return ObjectId(set_item["_id"])
 
     return ObjectId(data["set_id"])
+
+
+def get_attachments_from_asset_id(asset_id: Union[ObjectId, str]) -> MongoCursor:
+    """Returns the list of Attachments that use this SAMS Asset"""
+
+    # use PyMongo directly as searching with `media: str` doesnt work for Superdesk's datalayer
+    db_attachments = get_current_app().data.get_mongo_collection("attachments")
+    return db_attachments.find({"media": str(asset_id)})
 
 
 def raise_sams_error(response: Response):

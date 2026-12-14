@@ -1,11 +1,15 @@
-import locale
+from typing import Callable, Awaitable
+from inspect import isawaitable
 import warnings
 import superdesk
 
-from flask import current_app as app, request
-from flask_babel import _
+from quart_babel import gettext as _
 from datetime import timedelta
-from superdesk.utils import ListCursor
+
+from superdesk.core import get_current_app, get_config, get_current_async_app
+from superdesk.eve_async import AsyncBaseService, AsyncListCursor
+from superdesk.types import ArchiveResourceModel
+from superdesk.flask import request
 from superdesk.utc import utcnow
 from superdesk.errors import SuperdeskApiError
 
@@ -13,6 +17,15 @@ from superdesk.errors import SuperdeskApiError
 SETTING_ENABLED = "ARCHIVE_AUTOCOMPLETE"
 SETTING_DAYS = "ARCHIVE_AUTOCOMPLETE_DAYS"
 SETTING_HOURS = "ARCHIVE_AUTOCOMPLETE_HOURS"
+SETTING_LIMIT = "ARCHIVE_AUTOCOMPLETE_LIMIT"
+
+
+AutocompleteSuggestionProvider = Callable[[str, str], dict[str, int]] | Callable[[str, str], Awaitable[dict[str, int]]]
+_registered_autocomplete_resources: dict[str, AutocompleteSuggestionProvider] = {}
+
+
+def register_autocomplete_suggestion_provider(resource: str, provider: AutocompleteSuggestionProvider):
+    _registered_autocomplete_resources[resource] = provider
 
 
 class AutocompleteResource(superdesk.Resource):
@@ -20,40 +33,86 @@ class AutocompleteResource(superdesk.Resource):
     resource_methods = ["GET"]
     schema = {
         "value": {"type": "string"},
+        "count": {"type": "integer"},
     }
 
 
-class AutocompleteService(superdesk.Service):
+class AutocompleteService(AsyncBaseService):
+    async def get_async(self, req, lookup):
+        resources: list[str] = (
+            _registered_autocomplete_resources.keys()
+            if not request.args.get("resources")
+            else request.args.get("resources").split(",")
+        )
+        field: str = request.args.get("field", "slugline")
+        language: str = request.args.get("language", get_config(str, "DEFAULT_LANGUAGE"))
 
-    allowed_fields = {
-        "slugline",
-    }
-
-    def get(self, req, lookup):
-        field = request.args.get("field", "slugline")
-        language = request.args.get("language", app.config.get("DEFAULT_LANGUAGE", "en"))
-
-        if not app.config.get(SETTING_ENABLED):
-            raise SuperdeskApiError(_("Archive autocomplete is not enabled"), 404)
-
-        if field not in self.allowed_fields:
-            raise SuperdeskApiError(_("Field %(field)s is not allowed", field=field), 400)
-
-        _filter = {
-            "state": "published",
-            "language": language,
-            "versioncreated": {
-                "$gte": utcnow()
-                - timedelta(
-                    days=app.config[SETTING_DAYS],
-                    hours=app.config[SETTING_HOURS],
+        all_suggestions: dict[str, int] = {}
+        for resource in resources:
+            get_suggestions = _registered_autocomplete_resources.get(resource)
+            if not get_suggestions:
+                raise SuperdeskApiError(
+                    _(f"Autocomplete suggestion for resource type '{resource}' not registered"), 404
                 )
+
+            suggestions = get_suggestions(field, language)
+            if isawaitable(suggestions):
+                suggestions = await suggestions
+            for key, count in suggestions.items():
+                all_suggestions.setdefault(key, 0)
+                all_suggestions[key] += count
+
+        return AsyncListCursor(
+            [{"value": key, "count": all_suggestions[key]} for key in sorted(all_suggestions.keys())]
+        )
+
+
+async def get_archive_suggestions(field: str, language: str) -> dict[str, int]:
+    if not get_config(bool, SETTING_ENABLED):
+        raise SuperdeskApiError(_("Archive autocomplete is not enabled"), 404)
+
+    field_mapping = {"slugline": "slugline.keyword"}
+
+    if field not in field_mapping:
+        raise SuperdeskApiError(_("Field %(field)s is not allowed", field=field), 400)
+
+    versioncreated_min = (
+        utcnow()
+        - timedelta(
+            days=get_config(int, SETTING_DAYS),
+            hours=get_config(int, SETTING_HOURS),
+        )
+    ).replace(
+        microsecond=0
+    )  # avoid different microsecond each time so elastic has 1s to cache
+
+    query = {
+        "query": {
+            "bool": {
+                "filter": [
+                    {"term": {"state": "published"}},
+                    {"term": {"language": language}},
+                    {"range": {"versioncreated": {"gte": versioncreated_min}}},
+                ],
             },
-        }
-        values = self.backend._backend("archive").driver.db["archive"].distinct(field, _filter)
-        sorted_values = sorted(values, key=locale.strxfrm)
-        docs = [{"value": value} for value in sorted_values]
-        return ListCursor(docs)
+        },
+        "aggs": {
+            "values": {
+                "terms": {
+                    "field": field_mapping[field],
+                    "size": get_config(int, SETTING_LIMIT),
+                    "order": {"_key": "asc"},
+                },
+            },
+        },
+        "size": 0,
+    }
+
+    async_app = get_current_async_app()
+    index = async_app.elastic.get_elastic_index_name("archive")
+    elastic = ArchiveResourceModel.get_service().elastic
+    res = await elastic.search(query, [index])
+    return {bucket["key"]: bucket["doc_count"] for bucket in res["aggregations"]["values"]["buckets"]}
 
 
 def init_app(_app) -> None:
@@ -69,3 +128,4 @@ def init_app(_app) -> None:
         )
 
     superdesk.register_resource("archive_autocomplete", AutocompleteResource, AutocompleteService, _app=_app)
+    register_autocomplete_suggestion_provider("archive", get_archive_suggestions)

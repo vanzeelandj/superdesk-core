@@ -15,7 +15,7 @@ The meaning of configuration options is described in the Eve framework
 `documentation <http://python-eve.org/config.html#global-configuration>`_.
 """
 
-from superdesk.default_settings import env, urlparse
+from superdesk.default_settings import env, strtobool
 
 from superdesk.default_settings import (  # noqa
     DEBUG,
@@ -23,6 +23,7 @@ from superdesk.default_settings import (  # noqa
     MONGO_URI,
     ELASTICSEARCH_INDEX,
     ELASTICSEARCH_URL,
+    ELASTICSEARCH_SETTINGS,
     AMAZON_ACCESS_KEY_ID,
     AMAZON_SECRET_ACCESS_KEY,
     AMAZON_REGION,
@@ -30,7 +31,19 @@ from superdesk.default_settings import (  # noqa
     AMAZON_S3_SUBFOLDER,
     AMAZON_OBJECT_ACL,
     AMAZON_ENDPOINT_URL,
-    strtobool,
+    PAGINATION_LIMIT,
+    APM_SERVER_URL,
+    APM_SECRET_TOKEN,
+    APM_SERVICE_NAME,
+    SENTRY_DSN,
+    SENTRY_TRACES_SAMPLE_RATE,
+    SENTRY_PROFILES_SAMPLE_RATE,
+    LOG_CONFIG_FILE,
+    GRAYLOG_HOST,
+    GRAYLOG_PORT,
+    GRAYLOG_FACILITY,
+    GRAYLOG_LEVEL,
+    CLIENT_URL,
 )
 
 SECRET_KEY = env("PRODAPI_SECRET_KEY", "")
@@ -42,6 +55,10 @@ PRODAPI_INSTALLED_APPS = (
     "prod_api.planning",
     "prod_api.contacts",
     "prod_api.users",
+    "prod_api.content_types",
+    "prod_api.user_availability",
+    "prod_api.user_metrics",
+    "prod_api.content_lists",
 )
 
 # NOTE: no trailing slash for the PRODAPI_URL setting!
@@ -53,6 +70,7 @@ MEDIA_PREFIX = env("MEDIA_PREFIX", "{}/{}/{}/assets".format(PRODAPI_URL.rstrip("
 # date formats
 DATE_FORMAT = "%Y-%m-%dT%H:%M:%S+0000"
 ELASTIC_DATE_FORMAT = "%Y-%m-%d"
+PRODAPI_RFC3339_DATETIME = strtobool(env("PRODAPI_RFC3339_DATETIME", "true"))
 
 # response in json
 XML = False

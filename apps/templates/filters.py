@@ -9,10 +9,13 @@
 # at https://www.sourcefabric.org/superdesk/license
 
 import logging
-from superdesk.utc import get_date, timezone
-from superdesk import config
-from superdesk.etree import parse_html
 from lxml import etree
+from datetime import timedelta
+from markupsafe import Markup
+
+from superdesk.core import get_app_config
+from superdesk.utc import get_date, timezone
+from superdesk.etree import parse_html
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +31,7 @@ def format_datetime_filter(date_or_string, timezone_string=None, date_format=Non
     try:
         date_time = get_date(date_or_string)
 
-        timezone_string = timezone_string if timezone_string else config.DEFAULT_TIMEZONE
+        timezone_string = timezone_string if timezone_string else get_app_config("DEFAULT_TIMEZONE")
         tz = timezone(timezone_string)
         if tz:
             date_time = date_time.astimezone(tz)
@@ -56,10 +59,17 @@ def first_paragraph_filter(input_string):
         # all non-empty paragraphs: ignores <p><br></p> sections
         for p in elem.iterfind(".//p"):
             if p.text:
-                return etree.tostring(p, encoding="unicode")
+                return Markup(etree.tostring(p, encoding="unicode"))
 
     logger.warning("Failed to locate the first paragraph from input_string: {}.".format(input_string))
     return ""
+
+
+def add_timedelta(date, **kwargs):
+    try:
+        return date + timedelta(**kwargs)
+    except Exception:
+        logger.warning("Failed to add minutes in Datetime - {}".format(date))
 
 
 def iso_datetime(date):

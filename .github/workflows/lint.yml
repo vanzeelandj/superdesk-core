@@ -4,25 +4,57 @@ on: [push, pull_request]
 
 jobs:
   black:
+    strategy:
+      matrix:
+        python-version: ['3.12']
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v2
-    - uses: actions/setup-python@v2
-    - run: pip install black
+    - uses: actions/checkout@v7.0.1
+    - uses: actions/setup-python@v7.1.0
+      with:
+        cache: 'pip'
+        python-version: ${{ matrix.python-version }}
+    - run: pip install -Ur dev-requirements.txt
     - run: black --check .
 
   flake8:
+    strategy:
+      matrix:
+        python-version: ['3.12']
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v2
-    - uses: actions/setup-python@v2
-    - run: pip install flake8
+    - uses: actions/checkout@v7.0.1
+    - uses: actions/setup-python@v7.1.0
+      with:
+        cache: 'pip'
+        python-version: ${{ matrix.python-version }}
+    - run: pip install -Ur dev-requirements.txt
     - run: flake8
 
-  mypy:
+  ruff:
+    strategy:
+      matrix:
+        python-version: ['3.12']
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v2
-    - uses: actions/setup-python@v2
-    - run: pip install mypy
+    - uses: actions/checkout@v7.0.1
+    - uses: actions/setup-python@v7.1.0
+      with:
+        cache: 'pip'
+        python-version: ${{ matrix.python-version }}
+    - run: pip install -Ur dev-requirements.txt
+    - run: ruff check .
+
+  mypy:
+    strategy:
+      matrix:
+        python-version: ['3.12']
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7.0.1
+    - uses: actions/setup-python@v7.1.0
+      with:
+        cache: 'pip'
+        python-version: ${{ matrix.python-version }}
+    - run: pip install -Ur dev-requirements.txt
     - run: mypy .

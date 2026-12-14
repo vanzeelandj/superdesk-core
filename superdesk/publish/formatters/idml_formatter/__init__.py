@@ -1,7 +1,7 @@
-import superdesk
 from superdesk.metadata.item import CONTENT_TYPE, ITEM_TYPE
 from superdesk.publish.formatters import Formatter
 from superdesk.errors import FormatterError
+from superdesk.publish_async.utils import generate_sequence_number
 
 from .package import Converter
 
@@ -13,6 +13,9 @@ class IDMLFormatter(Formatter):
     Format items to `IDML <https://fileinfo.com/extension/idml>`
     """
 
+    name = "Adobe InDesign (IDML)"
+    type = "idml"
+
     def __init__(self):
         # works with python 3.6
         # https://code.i-harness.com/en/q/c84c47
@@ -20,12 +23,14 @@ class IDMLFormatter(Formatter):
         super(self.__class__, self).__init__()
         self.format_type = "idml"
 
-    def format(self, article, subscriber, codes=None):
+    async def format(
+        self, article: dict, subscriber: dict | None, codes: list | None = None
+    ) -> list[tuple[int, str] | dict]:
         try:
-            publish_seq_num = superdesk.get_resource_service("subscribers").generate_sequence_number(subscriber)
+            publish_seq_num = await generate_sequence_number(subscriber)
             idml_bytes = Converter().create_idml(article)
         except Exception as e:
-            raise FormatterError.IDMLFormatterError(e, subscriber)
+            raise await FormatterError.IDMLFormatterError(e, subscriber).send_notifications()
 
         return [
             {

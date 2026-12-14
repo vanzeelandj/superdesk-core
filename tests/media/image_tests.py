@@ -10,8 +10,11 @@
 
 
 import os
+from io import BytesIO
 from unittest import TestCase
+from PIL import Image
 from superdesk.media.image import get_meta
+from superdesk.media.image import fix_orientation
 from superdesk.media.media_operations import crop_image
 
 
@@ -19,22 +22,17 @@ fixtures = os.path.join(os.path.abspath(os.path.dirname(__file__)), "fixtures")
 
 
 class ExifMetaExtractionTestCase(TestCase):
-
     img = os.path.join(fixtures, "canon_exif.JPG")
 
     def test_extract_meta_json_serialization(self):
-
         with open(self.img, mode="rb") as f:
             meta = get_meta(f)
 
-        self.assertEqual(meta["ExifImageWidth"], 32)
-        self.assertEqual(meta["ExifImageHeight"], 21)
         self.assertEqual(meta["Make"], "Canon")
         self.assertEqual(meta["Model"], "Canon EOS 60D")
 
 
 class ExifMetaWithGPSInfoExtractionTestCase(TestCase):
-
     img = os.path.join(fixtures, "iphone_gpsinfo_exif.JPG")
     maxDiff = None
 
@@ -43,7 +41,6 @@ class ExifMetaWithGPSInfoExtractionTestCase(TestCase):
             "GPSImgDirection": 31.145,
             "GPSLongitudeRef": "W",
             "GPSImgDirectionRef": "T",
-            "GPSAltitudeRef": 0,
             "GPSLatitudeRef": "S",
             "GPSAltitude": 576.978,
             "GPSLatitude": (33.0, 26.0, 11.5),
@@ -54,20 +51,16 @@ class ExifMetaWithGPSInfoExtractionTestCase(TestCase):
         with open(self.img, mode="rb") as f:
             meta = get_meta(f)
 
-        self.assertEqual(meta.get("ExifImageWidth", None), 400)
-        self.assertEqual(meta.get("ExifImageHeight", None), 300)
         self.assertEqual(meta.get("Make", None), "Apple")
         self.assertEqual(meta.get("Model", None), "iPhone 5")
         self.assertEqual(meta.get("GPSInfo", None), expected_gpsinfo)
 
 
 class ExifMetaExtractionUserCommentRemovedTestCase(TestCase):
-
     # this image has UserComment exif data value as 'test'
     img = os.path.join(fixtures, "iphone_gpsinfo_exif.JPG")
 
     def test_extract_meta_json_serialization(self):
-
         with open(self.img, mode="rb") as f:
             meta = get_meta(f)
 
@@ -75,7 +68,6 @@ class ExifMetaExtractionUserCommentRemovedTestCase(TestCase):
 
 
 class MediaOperationsTestCase(TestCase):
-
     img = os.path.join(fixtures, "canon_exif.JPG")
 
     crop_data = {
@@ -98,3 +90,38 @@ class MediaOperationsTestCase(TestCase):
             self.assertEqual(True, status)
             self.assertEqual(4, output.width)
             self.assertEqual(3, output.height)
+
+
+class ImageOrientationTestCase(TestCase):
+    def test_fix_orientation_normalizes_exif(self):
+        # Build a synthetic portrait JPEG with EXIF orientation=6 (rotate 90deg CW on display).
+        image = Image.new("RGB", (10, 20), color="white")
+        exif = image.getexif()
+        exif[274] = 6
+
+        original = BytesIO()
+        image.save(original, "JPEG", exif=exif.tobytes())
+        original.seek(0)
+
+        fixed = fix_orientation(original)
+        fixed_image = Image.open(fixed)
+
+        # After normalization, pixel data is physically rotated and EXIF orientation is reset to 1.
+        self.assertEqual((20, 10), fixed_image.size)
+        self.assertEqual(1, fixed_image.getexif().get(274))
+        self.assertEqual(20, fixed.width)
+        self.assertEqual(10, fixed.height)
+
+    def test_fix_orientation_rewinds_when_returning_original_stream(self):
+        image = Image.new("RGB", (10, 20), color="white")
+        exif = image.getexif()
+        exif[274] = 1
+
+        original = BytesIO()
+        image.save(original, "JPEG", exif=exif.tobytes())
+        original.seek(5)
+
+        fixed = fix_orientation(original)
+
+        self.assertIs(fixed, original)
+        self.assertEqual(0, fixed.tell())

@@ -8,9 +8,12 @@
 # AUTHORS and LICENSE files distributed with this source code, or
 # at https://www.sourcefabric.org/superdesk/license
 
+from typing import Any, Dict, Iterator, Mapping, Optional, cast
+
 import os
 import re
 import sys
+import jwt
 import time
 import bcrypt
 import hashlib
@@ -18,13 +21,19 @@ import base64
 import tempfile
 import string
 import logging
+import shutil
+import asyncio
 
 from uuid import uuid4
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
 from bson import ObjectId
 from enum import Enum
 from importlib import import_module
-from eve.utils import config
+
+import aiofiles
+import aiofiles.os
+from eve.utils import document_etag
+
 from superdesk.default_settings import ELASTIC_DATE_FORMAT, ELASTIC_DATETIME_FORMAT
 from superdesk.text_utils import get_text
 
@@ -35,6 +44,7 @@ required_string = {"type": "string", "required": True, "nullable": False, "empty
 
 PWD_ALPHABET = string.ascii_letters + string.digits
 PWD_DEFAULT_LENGHT = 40
+JWT_ALGO = "HS256"
 
 
 if sys.version_info < (3, 6):
@@ -44,7 +54,6 @@ if sys.version_info < (3, 6):
     def gen_password(lenght=PWD_DEFAULT_LENGHT):
         sys_random = SystemRandom()
         return "".join(sys_random.choice(PWD_ALPHABET) for _ in range(lenght))
-
 
 else:
     # "secrets" module is only available with Python 3.6+
@@ -110,7 +119,7 @@ def get_random_token(n=40):
 
     :param n: how many random bytes to generate
     """
-    return base64.b64encode(os.urandom(n)).decode()
+    return base64.urlsafe_b64encode(os.urandom(n)).decode()
 
 
 def import_by_path(path):
@@ -124,7 +133,7 @@ def get_hash(input_str, salt):
     return hashed.decode("UTF-8")
 
 
-def get_sorted_files(path, sort_by=FileSortAttributes.fname, sort_order=SortOrder.asc):
+async def get_sorted_files(path, sort_by=FileSortAttributes.fname, sort_order=SortOrder.asc):
     """
     Get the list of files based on the sort order.
 
@@ -136,7 +145,10 @@ def get_sorted_files(path, sort_by=FileSortAttributes.fname, sort_order=SortOrde
     :return: list of files from the path
     """
     # get the files
-    files = [file for file in os.listdir(path) if os.path.isfile(os.path.join(path, file))]
+
+    files = [
+        file for file in await aiofiles.os.listdir(path) if await aiofiles.os.path.isfile(os.path.join(path, file))
+    ]
     if sort_by == FileSortAttributes.fname:
         files.sort(reverse=(sort_order == SortOrder.desc))
     elif sort_by == FileSortAttributes.created:
@@ -147,6 +159,10 @@ def get_sorted_files(path, sort_by=FileSortAttributes.fname, sort_order=SortOrde
         files.sort(reverse=(sort_order == SortOrder.desc))
 
     return files
+
+
+async def copy_file(src: str, dest: str) -> None:
+    await asyncio.to_thread(shutil.copy2, src, dest)
 
 
 def is_hashed(input_str):
@@ -164,25 +180,54 @@ def merge_dicts(dict_args):
     return result
 
 
-def merge_dicts_deep(dict1, dict2):
+def merge_dicts_deep(dict1, dict2, merge_sequences: bool = True):
     """
     Deep merge of two dictionaries.
     Example: merged_dict = dict(merge_dicts_deep(dict1, dict2))
 
     :param dict1: first dictionary
     :param dict2: second dictionary
+    :param merge_sequences: If `False` will prioritise `dict2` for data types lists, sets etc.
     :return: generator which will build a merged dict
     """
     unique_keys = set(dict1.keys()).union(dict2.keys())
 
     for k in unique_keys:
-        # need to merge
         if k in dict1 and k in dict2:
-            if isinstance(dict1[k], dict) and isinstance(dict2[k], dict):
-                yield (k, dict(merge_dicts_deep(dict1[k], dict2[k])))
+            val1, val2 = dict1[k], dict2[k]
+
+            if isinstance(val1, dict) and isinstance(val2, dict):
+                yield (k, dict(merge_dicts_deep(val1, val2, merge_sequences)))
+
+            elif isinstance(val1, list) and isinstance(val2, list):
+                if not merge_sequences:
+                    yield (k, val2)
+                else:
+                    if not len(val1) or not len(val2):
+                        yield (k, val2)
+                    else:
+                        merged_list = []
+                        for i in range(max(len(val1), len(val2))):
+                            if i >= len(val1):
+                                merged_list.append(val2[i])
+                            elif i >= len(val2):
+                                merged_list.append(val1[i])
+                            elif isinstance(val1[i], dict) and isinstance(val2[i], dict):
+                                merged_list.append(dict(merge_dicts_deep(val1[i], val2[i], merge_sequences)))
+                            else:
+                                merged_list.append(val2[i])
+                        yield (k, merged_list)
+
+            elif isinstance(val1, set) and isinstance(val2, set):
+                if not merge_sequences:
+                    yield (k, val2)
+                else:
+                    yield (k, val1 | val2)
+
             else:
-                # if one of the values is not a dict - value from second dict overrides value from first one.
-                yield (k, dict2[k])
+                # Scalar or mismatched types — dict2 wins
+                yield (k, val2)
+
         elif k in dict1:
             yield (k, dict1[k])
         else:
@@ -215,7 +260,9 @@ def json_serialize_datetime_objectId(obj):
     Serialize so that objectid and date are converted to appropriate format.
     """
     if isinstance(obj, datetime):
-        return str(datetime.strftime(obj, config.DATE_FORMAT))
+        from superdesk.core import get_app_config
+
+        return str(datetime.strftime(obj, get_app_config("DATE_FORMAT")))
 
     if isinstance(obj, ObjectId):
         return str(obj)
@@ -312,3 +359,117 @@ class Timer:
 def ignorecase_query(word):
     """Case insensitive mongo query."""
     return re.compile("^{}$".format(re.escape(word)), re.IGNORECASE)
+
+
+class AllowedContainer:
+    """Use in schema for allowed values which are constructed dynamically during init."""
+
+    def __init__(self, data: Dict[str, Any]):
+        self.data = data
+
+    def __contains__(self, value: str) -> bool:
+        return value in self.data
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self.data.keys())
+
+
+def jwt_encode(payload: Dict, expiry=None) -> str:
+    from superdesk.core import get_app_config
+
+    if expiry:
+        payload["exp"] = datetime.now(tz=timezone.utc) + timedelta(days=expiry)
+    payload["iss"] = get_app_config("APPLICATION_NAME")
+    secret_key = cast(str, get_app_config("SECRET_KEY"))
+    token = jwt.encode(payload, secret_key, JWT_ALGO)
+    if isinstance(token, str):
+        return token
+    return token.decode()
+
+
+def jwt_decode(token) -> Optional[Dict]:
+    from superdesk.core import get_app_config
+
+    secret_key = cast(str, get_app_config("SECRET_KEY"))
+    try:
+        return jwt.decode(token, secret_key, algorithms=[JWT_ALGO])
+    except jwt.PyJWTError:
+        return None
+
+
+def get_cors_headers(methods="*"):
+    from superdesk.core import get_app_config
+
+    return [
+        ("Access-Control-Allow-Origin", get_app_config("CLIENT_URL")),
+        ("Access-Control-Allow-Headers", ",".join(get_app_config("X_HEADERS") or [])),
+        ("Access-Control-Allow-Credentials", "true"),
+        ("Access-Control-Allow-Methods", methods),
+    ]
+
+
+def get_list_chunks(items, chunk_size=100):
+    return [items[i : i + chunk_size] for i in range(0, len(items), chunk_size)]
+
+
+def get_dict_hash(data: Mapping) -> str:
+    return document_etag(data)
+
+
+def format_content_type_name(item: Dict[str, str], default_name: str) -> str:
+    """
+    Extracts and formats the name from the content type item.
+
+    Args:
+        item (Dict[str, str]): The content type item containing details.
+        default_name (str): The default name to use if no valid name is found.
+
+    Returns:
+        str: The formatted and sanitized name.
+    """
+    name = item.get("output_name") or item.get("label", default_name)
+    return re.compile("[^0-9a-zA-Z_]").sub("", name)
+
+
+def flatten(nested_list) -> list:
+    """
+    Recursively flattens an arbitrarily nested list into a single flat list.
+
+    Returns:
+        list: A single flat list containing all elements from the nested structure.
+    """
+    result = []
+    for i in nested_list:
+        if isinstance(i, list):
+            result.extend(flatten(i))
+        else:
+            result.append(i)
+    return result
+
+
+def join_url_parts(*parts) -> str:
+    """
+    Join a list of URL parts together, ensuring each part is a valid URL segment
+
+    :param parts: The parts of the URL to join
+    :return: A string of the joined URL
+    """
+    return "/".join(str(part).strip("/") for part in parts if part)
+
+
+_INLINE_FLAGS_RE = re.compile(r"\(\?[aiLmsux]+\)")
+
+
+def compile_ignorecase_regex(prefix: str, value: str, suffix: str = "") -> "re.Pattern":
+    """Compile ``prefix + value + suffix`` case insensitively.
+
+    Python 3.11+ requires global inline flags like ``(?ix)`` at the start of the
+    expression, so flags found at the start of ``value`` are moved to the front.
+    """
+    flags = ""
+    match = _INLINE_FLAGS_RE.match(value)
+    while match:
+        flags += match.group(0)
+        value = value[match.end() :]
+        match = _INLINE_FLAGS_RE.match(value)
+    return re.compile(flags + prefix + value + suffix, re.IGNORECASE)

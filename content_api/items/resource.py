@@ -12,7 +12,7 @@ from superdesk.resource import Resource
 from superdesk.metadata.item import metadata_schema, not_analyzed
 from content_api import MONGO_PREFIX, ELASTIC_PREFIX
 
-code_mapping = {"type": "object", "properties": {"name": not_analyzed, "code": not_analyzed}}
+code_mapping = {"type": "object", "properties": {"name": not_analyzed, "code": not_analyzed, "scheme": not_analyzed}}
 
 schema = {
     "_id": metadata_schema["_id"],
@@ -55,15 +55,10 @@ schema = {
     "embargoed": {"type": "datetime"},
     "evolvedfrom": Resource.not_analyzed_field(),
     "nextversion": Resource.not_analyzed_field(),
+    "original_id": Resource.not_analyzed_field(),
     "subscribers": Resource.not_analyzed_field("list"),
     "ednote": {"type": "string"},
-    "signal": {
-        "type": "list",
-        "mapping": {
-            "type": "object",
-            "properties": {"code": not_analyzed, "name": not_analyzed, "scheme": not_analyzed},
-        },
-    },
+    "signal": {"type": "list", "mapping": code_mapping},
     "genre": {"type": "list", "mapping": code_mapping},
     "ancestors": Resource.not_analyzed_field("list"),
     "attachments": {
@@ -82,6 +77,7 @@ schema = {
     "prints": Resource.not_analyzed_field("list"),  # list of user ids who printed this item
     "copies": Resource.not_analyzed_field("list"),  # list of user ids who copied this item
     "extra": metadata_schema["extra"],
+    "extra_items": metadata_schema["extra"],
     "authors": metadata_schema["authors"],
     "wordcount": metadata_schema["word_count"],
     "charcount": {"type": "integer"},
@@ -93,6 +89,7 @@ schema = {
     "agenda_id": metadata_schema["guid"],
     "agenda_href": metadata_schema["guid"],
     "refs": metadata_schema["refs"],
+    "expiry": {"type": "datetime", "readonly": True},
 }
 
 
@@ -111,12 +108,24 @@ class ItemsResource(Resource):
         "search_backend": "elastic",
         "elastic_filter": {"bool": {"must_not": {"term": {"type": "composite"}}}},
         "default_sort": [("versioncreated", -1)],
+        "source": "items",
     }
 
-    mongo_indexes = {"_ancestors_": [("ancestors", 1)]}
+    mongo_indexes = {
+        "_ancestors_": [("ancestors", 1)],
+        "expiry_1": [("expiry", 1)],
+    }
 
     item_methods = ["GET"]
     resource_methods = ["GET"]
     versioning = True
     mongo_prefix = MONGO_PREFIX
     elastic_prefix = ELASTIC_PREFIX
+    notifications = False
+
+
+class InternalItemsResource(ItemsResource):
+    internal = True
+    mongo_indexes = {}
+    versioning = False
+    notifications = False

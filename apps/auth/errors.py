@@ -10,7 +10,7 @@
 
 from superdesk.errors import SuperdeskApiError
 import logging
-from flask import json
+from superdesk.core import json
 
 
 logger = logging.getLogger(__name__)
@@ -42,3 +42,10 @@ class CredentialsAuthError(SuperdeskApiError):
         logger.warning("Login failure: %s" % json.dumps(credentials))
         if error:
             logger.error("Exception occurred: {}".format(error))
+
+
+class ExternalUserError(SuperdeskApiError):
+    """User is external, access restricted"""
+
+    status_code = 403
+    payload = {"user_type": "external"}

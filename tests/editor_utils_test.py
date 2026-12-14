@@ -11,20 +11,23 @@
 
 import json
 import uuid
-import unittest
-import flask
+import lxml.etree
+import pathlib
+
+from draftjs_exporter.dom import DOM
+
 import superdesk.editor_utils as editor_utils
-
 from superdesk.editor_utils import Editor3Content
+from superdesk.tests import TestCase
 
 
-class Editor3TestCase(unittest.TestCase):
+class Editor3TestCase(TestCase):
     maxDiff = None
 
-    def setUp(self):
-        self.app = flask.Flask(__name__)
-        self.app.app_context().push()
-        super().setUp()
+    async def asyncSetUp(self):
+        # self.app = Flask(__name__)
+        # self.app.app_context().push()
+        await super().asyncSetUp()
         if "EMBED_PRE_PROCESS" in self.app.config:
             del self.app.config["EMBED_PRE_PROCESS"]
 
@@ -176,6 +179,7 @@ class Editor3TestCase(unittest.TestCase):
                         {"offset": 12, "length": 8, "style": "STRIKETHROUGH"},
                         {"offset": 21, "length": 5, "style": "SUBSCRIPT"},
                         {"offset": 27, "length": 4, "style": "SUPERSCRIPT"},
+                        {"offset": 32, "length": 1, "style": "LIMIT_CHARACTERS_OVERFLOW"},
                     ],
                     "entityRanges": [],
                     "data": {"MULTIPLE_HIGHLIGHTS": {}},
@@ -1340,7 +1344,7 @@ class Editor3TestCase(unittest.TestCase):
         }
 
         expected = (
-            "<p>The <b>name of Highlaws </b><b><u>comes</u></b><b> from </b><b><i>the</i></b><b> Old English</b> hēah-h"
+            "<p>The <b>name of Highlaws <u>comes</u> from <i>the</i> Old English</b> hēah-h"
             'lāw, meaning "high mounds". In the past, variant spellings included Heelawes, Hielawes, Highlows, Hielows,'
             " and Hylaws.</p>"
         )
@@ -1375,9 +1379,9 @@ class Editor3TestCase(unittest.TestCase):
         }
 
         expected = (
-            "<p><b>The </b><b><i>name of Highlaws comes </i></b><b><i><u>from the Old English hēah-hlāw, meaning</u></i"
+            "<p><b>The <i>name of Highlaws comes <u>from the Old English hēah-hlāw, meaning</u></i"
             '></b><i><u> "high mounds". In the past</u></i><u>, variant spellings included Heelawes, Hielawes, Highlows'
-            ", Hielows, and </u><sup><u>Hyla</u></sup><sup>w</sup>s.</p>"
+            ", Hielows, and </u><sup><u>Hyla</u>w</sup>s.</p>"
         )
 
         item = self.build_item(draftjs_data)
@@ -1922,3 +1926,311 @@ class Editor3TestCase(unittest.TestCase):
         body_editor = Editor3Content(item)
         body_editor.update_item()
         self.assertEqual(client, item["body_html"])
+
+    def test_for_key_error(self):
+        """Check that render table run successfully"""
+        data = {
+            "data": {
+                "numCols": 3,
+                "numRows": 3,
+                "withHeader": False,
+                "cells": {
+                    "0": {
+                        "0": {
+                            "blocks": [
+                                {
+                                    "key": "84b0d9b2-d42c-4bef-ad3a-d216744e9ae2",
+                                    "text": "US dollar\xa0(USD)",
+                                    "type": "unstyled",
+                                    "depth": 0,
+                                    "inlineStyleRanges": [],
+                                    "entityRanges": [],
+                                    "data": {},
+                                }
+                            ],
+                            "entityMap": {},
+                        },
+                        "1": {
+                            "blocks": [
+                                {
+                                    "key": "05324770-67da-43d4-a3d9-a46a489098b8",
+                                    "text": "",
+                                    "type": "unstyled",
+                                    "depth": 0,
+                                    "inlineStyleRanges": [],
+                                    "entityRanges": [],
+                                    "data": {},
+                                }
+                            ],
+                            "entityMap": {},
+                        },
+                        "2": {
+                            "blocks": [
+                                {
+                                    "key": "39fcc25c-f107-4e76-9c19-80d4f729da40",
+                                    "text": "(9,6381)",
+                                    "type": "unstyled",
+                                    "depth": 0,
+                                    "inlineStyleRanges": [],
+                                    "entityRanges": [],
+                                    "data": {},
+                                }
+                            ],
+                            "entityMap": {},
+                        },
+                    },
+                    "1": {
+                        "0": {
+                            "blocks": [
+                                {
+                                    "key": "582dc192-4adf-4014-b44f-252b4a07164f",
+                                    "text": "Euro\xa0(EUR)",
+                                    "type": "unstyled",
+                                    "depth": 0,
+                                    "inlineStyleRanges": [],
+                                    "entityRanges": [],
+                                    "data": {},
+                                }
+                            ],
+                            "entityMap": {},
+                        },
+                        "1": {
+                            "blocks": [
+                                {
+                                    "key": "e9e226b1-e741-4674-bffb-32f935812114",
+                                    "text": "",
+                                    "type": "unstyled",
+                                    "depth": 0,
+                                    "inlineStyleRanges": [],
+                                    "entityRanges": [],
+                                    "data": {},
+                                }
+                            ],
+                            "entityMap": {},
+                        },
+                        "2": {
+                            "blocks": [
+                                {
+                                    "key": "0b83550e-1fe6-4e67-9b03-2dc3245aae18",
+                                    "text": "(10,2704)",
+                                    "type": "unstyled",
+                                    "depth": 0,
+                                    "inlineStyleRanges": [],
+                                    "entityRanges": [],
+                                    "data": {},
+                                }
+                            ],
+                            "entityMap": {},
+                        },
+                    },
+                    "2": {
+                        "0": {
+                            "blocks": [
+                                {
+                                    "key": "1216aeed-af9e-4811-9467-6bbb24bbbda5",
+                                    "text": "Sveitsiske franc\xa0(CHF)",
+                                    "type": "unstyled",
+                                    "depth": 0,
+                                    "inlineStyleRanges": [],
+                                    "entityRanges": [],
+                                    "data": {},
+                                }
+                            ],
+                            "entityMap": {},
+                        },
+                        "1": {
+                            "blocks": [
+                                {
+                                    "key": "3d316782-b1bf-40d8-8fd2-bc1492f187c4",
+                                    "text": "",
+                                    "type": "unstyled",
+                                    "depth": 0,
+                                    "inlineStyleRanges": [],
+                                    "entityRanges": [],
+                                    "data": {},
+                                }
+                            ],
+                            "entityMap": {},
+                        },
+                        "2": {
+                            "blocks": [
+                                {
+                                    "key": "b33559c4-534d-4df1-b8da-5e3c26727e47",
+                                    "text": "(1000,1363)",
+                                    "type": "unstyled",
+                                    "depth": 0,
+                                    "inlineStyleRanges": [],
+                                    "entityRanges": [],
+                                    "data": {},
+                                }
+                            ],
+                            "entityMap": {},
+                        },
+                    },
+                },
+            },
+            "entity": {"type": "TABLE"},
+            "children": "",
+        }
+
+        expected = "<table><tbody><tr><td><p>US dollar (USD)</p></td><td></td><td><p>(9,6381)</p></td></tr><tr><td><p>Euro (EUR)</p></td><td></td><td><p>(10,2704)</p></td></tr><tr><td><p>Sveitsiske franc (CHF)</p></td><td></td><td><p>(1000,1363)</p></td></tr></tbody></table>"
+        item_editor3 = self.build_item(data)
+        body_editor = Editor3Content(item_editor3)
+        with DOM.engine(DOM.LXML):
+            item = body_editor.html_exporter.render_table(data)
+        self.assertEqual(expected, lxml.etree.tostring(item, encoding="unicode"))
+
+    def test_export_image(self):
+        draftjs_data = {
+            "blocks": [
+                {
+                    "entityRanges": [
+                        {"key": 1, "offset": 7, "length": 1},
+                    ],
+                    "text": "image: 📷",
+                    "type": "atomic",
+                    "key": "crs2m",
+                    "depth": 0,
+                },
+            ],
+            "entityMap": {
+                "1": {
+                    "type": "IMAGE",
+                    "data": {
+                        "src": "https://example.com/picture.jpg",
+                        "alt": "test",
+                        "width": "800",
+                        "height": "600",
+                    },
+                    "mutability": "MUTABLE",
+                },
+            },
+        }
+
+        expected = """
+            image:\n<img src="https://example.com/picture.jpg" alt="test" width="800" height="600">
+        """.strip()
+
+        item = self.build_item(draftjs_data)
+        editor = Editor3Content(item)
+        html = editor.html
+        self.assertEqual(html, expected)
+
+    def test_field_data_none(self):
+        item = {
+            "headline": "foo",
+            "fields_meta": {
+                "headline": None,
+            },
+        }
+
+        editor_utils.generate_fields(item, fields=["headline"])
+
+    def test_export_embedded_article(self):
+        with open(pathlib.Path(__file__).parent / "fixtures" / "article_with_embedded_article.json") as fixture:
+            item = json.load(fixture)
+            body_html = item.pop("body_html", "")
+        editor_utils.generate_fields(item, fields=["body_html"])
+        assert (
+            """
+        <p> test it</p>\n<div class="article-embed-block"><p>some embed body here</p></div>
+        """.strip()
+            == item["body_html"]
+        )
+
+    def test_unicode_error_in_export(self):
+        body_html = {
+            "blocks": [
+                {
+                    "data": {},
+                    "depth": 0,
+                    "entityRanges": [],
+                    "inlineStyleRanges": [],
+                    "key": "9brbn",
+                    "text": "qualité",
+                    "type": "unstyled",
+                },
+            ],
+        }
+
+        item = self.build_item(body_html, field="body_html")
+        editor = Editor3Content(item, field="body_html", is_html=True)
+        editor.update_item()
+        assert item["body_html"] == "<p>qualité</p>"
+
+    def test_preserve_soft_breaks(self):
+        draftjs_data = {
+            "blocks": [
+                {
+                    "key": "foo",
+                    "text": "first line\nsecond line",
+                    "type": "unstyled",
+                    "depth": 0,
+                    "inlineStyleRanges": [],
+                    "entityRanges": [],
+                    "data": {},
+                },
+            ],
+            "entityMap": {},
+        }
+
+        item = self.build_item(draftjs_data)
+        editor = Editor3Content(item)
+        html = editor.html
+        assert html == "<p>first line<br>second line</p>"
+
+    def test_article_and_section_blocks_mixed(self):
+        """Check that article and section blocks can be mixed with other block types"""
+        draftjs_data = {
+            "blocks": [
+                {
+                    "key": "1",
+                    "text": "Regular paragraph",
+                    "type": "unstyled",
+                    "depth": 0,
+                    "inlineStyleRanges": [],
+                    "entityRanges": [],
+                    "data": {},
+                },
+                {
+                    "key": "2",
+                    "text": "Article content",
+                    "type": "article",
+                    "depth": 0,
+                    "inlineStyleRanges": [],
+                    "entityRanges": [],
+                    "data": {},
+                },
+                {
+                    "key": "3",
+                    "text": "Section content",
+                    "type": "section",
+                    "depth": 0,
+                    "inlineStyleRanges": [],
+                    "entityRanges": [],
+                    "data": {},
+                },
+            ],
+            "entityMap": {},
+        }
+
+        expected = "<p>Regular paragraph</p>\n<article>Article content</article>\n<section>Section content</section>"
+
+        item = self.build_item(draftjs_data)
+        editor = Editor3Content(item)
+        html = editor.html
+        self.assertEqual(html, expected)
+
+    def test_article_and_section_from_html(self):
+        """Check that article and section HTML elements are converted to blocks correctly"""
+        html = "<article>Article content</article><section>Section content</section>"
+
+        item = {"body_html": html, "fields_meta": {}}
+        editor = Editor3Content(item, field="body_html", is_html=True)
+
+        # Check that blocks were created
+        self.assertEqual(len(editor.content_state["blocks"]), 2)
+        self.assertEqual(editor.content_state["blocks"][0]["type"], "article")
+        self.assertEqual(editor.content_state["blocks"][0]["text"], "Article content")
+        self.assertEqual(editor.content_state["blocks"][1]["type"], "section")
+        self.assertEqual(editor.content_state["blocks"][1]["text"], "Section content")

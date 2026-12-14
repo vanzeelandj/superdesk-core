@@ -9,20 +9,25 @@
 # at https://www.sourcefabric.org/superdesk/license
 
 import superdesk
-from superdesk.upload import get_upload_as_data_uri
-from flask import current_app as app
+from superdesk.core import get_app_config, get_current_app
+from superdesk.flask import Blueprint, request
+from superdesk.upload import serve_media_file
 
 
-bp = superdesk.Blueprint("assets", __name__)
+bp = Blueprint("assets", __name__)
 
 
 @bp.route("/assets/<path:media_id>", methods=["GET"])
-def prod_get_upload_as_data_uri(media_id):
-    return get_upload_as_data_uri(media_id)
+async def prod_get_upload_as_data_uri(media_id):
+    app = get_current_app()
+    method = "GET" if request.method == "HEAD" else request.method
+    if app.auth and not app.auth.authorized([], "archive", method):
+        return app.auth.authenticate()
+    return await serve_media_file(media_id)
 
 
 def upload_url(media_id, view=prod_get_upload_as_data_uri):
-    return "{}/{}".format(app.config.get("MEDIA_PREFIX").rstrip("/"), media_id)
+    return "{}/{}".format(get_app_config("MEDIA_PREFIX").rstrip("/"), media_id)
 
 
 def init_app(app) -> None:

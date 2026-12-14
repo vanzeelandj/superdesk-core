@@ -17,16 +17,32 @@ Feature: Archive autocomplete
         Given "archive"
         """
         [
-            {"slugline": "published", "state": "published", "versioncreated": "2019-01-01T00:00:00+0000"},
-            {"slugline": "published_old", "state": "published", "versioncreated": "1919-01-01T00:00:00+0000"},
-            {"slugline": "draft", "state": "draft", "versioncreated": "2019-01-01T00:00:00+0000"},
-            {"slugline": "czech", "state": "published", "versioncreated": "2019-01-01T00:00:00+0000", "language": "cs"}
+            {"slugline": "PUBLISHED-A", "state": "published", "versioncreated": "2019-01-01T00:00:00+0000"},
+            {"slugline": "PUBLISHED-A", "state": "published", "versioncreated": "2019-01-01T01:00:00+0000"},
+            {"slugline": "PUBLISHED-OLD", "state": "published", "versioncreated": "1919-01-01T00:00:00+0000"},
+            {"slugline": "DRAFT", "state": "draft", "versioncreated": "2019-01-01T00:00:00+0000"},
+            {"slugline": "CZECH", "state": "published", "versioncreated": "2019-01-01T00:00:00+0000", "language": "cs"},
+            {"slugline": "PUBLISHED-C", "state": "published", "versioncreated": "2019-01-01T00:00:00+0000", "language": "en"},
+            {"slugline": "PUBLISHED-B", "state": "published", "versioncreated": "2019-01-01T00:00:00+0000", "language": "en"}
         ]
         """
         When we get "/archive_autocomplete?field=slugline&language=en"
-        Then we get list with 1 items
+        Then we get list with 3 items
         """
         {"_items": [
-            {"value": "published"}
+            {"value": "PUBLISHED-A", "count": 2},
+            {"value": "PUBLISHED-B", "count": 1},
+            {"value": "PUBLISHED-C", "count": 1}
         ]}
         """
+        When we get "/archive_autocomplete?field=slugline&language=en&resources=archive"
+        Then we get list with 3 items
+        """
+        {"_items": [
+            {"value": "PUBLISHED-A", "count": 2},
+            {"value": "PUBLISHED-B", "count": 1},
+            {"value": "PUBLISHED-C", "count": 1}
+        ]}
+        """
+        When we get "/archive_autocomplete?field=slugline&language=en&resources=no_such_resource"
+        Then we get error 404

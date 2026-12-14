@@ -7,13 +7,18 @@
 # For the full copyright and license information, please see the
 # AUTHORS and LICENSE files distributed with this source code, or
 # at https://www.sourcefabric.org/superdesk/license
+
+from typing import Dict
 from enum import Enum
 from lxml import etree
+
+from superdesk.flask import g
 from superdesk.text_utils import get_text
 from superdesk.utc import utcnow
 from superdesk import get_resource_service
 from superdesk.errors import SuperdeskApiError
-from flask_babel import _
+from superdesk.cache import cache
+from quart_babel import gettext as _
 
 
 class FilterConditionFieldsEnum(Enum):
@@ -37,18 +42,35 @@ class FilterConditionFieldsEnum(Enum):
     embargo = 18
     featuremedia = 19
     agendas = 20
+    languages = 21
+    profile = 22
+
+
+@cache(ttl=3600, tags=("vocabularies",))
+def _get_field_type_map() -> Dict[str, str]:
+    field_type_map = {}
+    # TODO-ASYNC[vocabularies]: Use VocabulariesService async service where when upgrading this module
+    cvs = get_resource_service("vocabularies").get_from_mongo(req=None, lookup=None, projection={"field_type": 1})
+    for cv in cvs:
+        field_type_map[cv["_id"]] = cv.get("field_type", "")
+    return field_type_map
+
+
+def get_field_type_map() -> Dict[str, str]:
+    if not hasattr(g, "field_type_map"):
+        g.field_type_map = _get_field_type_map()  # type: ignore
+    return g.field_type_map  # type: ignore
 
 
 class FilterConditionField:
     @staticmethod
     def factory(field):
         if field not in FilterConditionFieldsEnum.__members__:
-            vocabulary = get_resource_service("vocabularies").find_one(req=None, _id=field)
-            if vocabulary:
-                if vocabulary.get("field_type", "") == "text":
-                    return FilterConditionCustomTextField(field)
-                else:
-                    return FilterConditionControlledVocabularyField(field)
+            field_types = get_field_type_map()
+            if field_types.get(field) == "text":
+                return FilterConditionCustomTextField(field)
+            elif field in field_types:
+                return FilterConditionControlledVocabularyField(field)
             raise SuperdeskApiError.internalError(_("Invalid filter conditions field {field}").format(field=field))
         if FilterConditionFieldsEnum[field] == FilterConditionFieldsEnum.desk:
             return FilterConditionDeskField(field)
@@ -74,6 +96,8 @@ class FilterConditionField:
             return FilterConditionEmbargoField(field)
         elif FilterConditionFieldsEnum[field] == FilterConditionFieldsEnum.featuremedia:
             return FilterConditionFeatureMediaField(field)
+        elif FilterConditionFieldsEnum[field] == FilterConditionFieldsEnum.languages:
+            return FilterConditionLanguagesField(field)
         else:
             return FilterConditionField(field)
 
@@ -147,11 +171,11 @@ class FilterConditionCategoryField(FilterConditionField):
 class FilterConditionGenreField(FilterConditionField):
     def __init__(self, field):
         self.field = FilterConditionFieldsEnum.genre
-        self.entity_name = "genre.name"
+        self.entity_name = "genre.qcode"
         self.field_type = str
 
     def get_value(self, article):
-        return [g["name"] for g in article[self.field.name]]
+        return [g["qcode"] for g in article[self.field.name]]
 
 
 class FilterConditionUrgencyField(FilterConditionField):
@@ -264,3 +288,16 @@ class FilterConditionFeatureMediaField(FilterConditionField):
 
     def get_mongo_query(self):
         return {"associations.featuremedia._id": {"$exists": True}}
+
+
+class FilterConditionLanguagesField(FilterConditionField):
+    def __init__(self, field):
+        self.field_name = "language"
+        self.entity_name = field
+        self.field_type = str
+
+    def is_in_article(self, article):
+        return self.field_name in article and article.get(self.field_name) is not None
+
+    def get_value(self, article):
+        return article.get(self.field_name)

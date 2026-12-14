@@ -22,17 +22,23 @@
 
 import ast
 import logging
-import superdesk
-from flask import request
+from quart_babel import gettext as _
+from bson import ObjectId
+
+from superdesk.core import get_app_config
+from superdesk.flask import request, Blueprint
 from superdesk.errors import SuperdeskApiError
 from superdesk.notification import push_notification
-from .utils import get_file_from_sams
 from superdesk.storage.superdesk_file import generate_response_for_file
+from superdesk.default_settings import strtobool
+
 from apps.auth import get_auth, get_user_id
+
+from .utils import get_file_from_sams, get_attachments_from_asset_id, get_image_from_sams
 from .client import get_sams_client
 
 logger = logging.getLogger(__name__)
-assets_bp = superdesk.Blueprint("sams_assets", __name__)
+assets_bp = Blueprint("sams_assets", __name__)
 
 
 @assets_bp.route("/sams/assets", methods=["GET"])
@@ -55,33 +61,71 @@ def find_one(item_id):
 
 
 @assets_bp.route("/sams/assets/binary/<item_id>", methods=["GET"])
-def get_binary(item_id):
+async def get_binary(item_id):
     """
     Uses item_id and returns the corresponding
     asset binary
     """
     file = get_file_from_sams(get_sams_client(), item_id)
-    return generate_response_for_file(file)
+    return await generate_response_for_file(file)
+
+
+@assets_bp.route("/sams/assets/images/<item_id>", methods=["GET"])
+async def download_image(item_id: str):
+    """Downloads an image from SAMS and sends back to the requestee"""
+
+    width = int(request.args["width"]) if request.args.get("width") else None
+    height = int(request.args["height"]) if request.args.get("height") else None
+    keep_proportions = strtobool(request.args.get("keep_proportions", "True"))
+    file = get_image_from_sams(get_sams_client(), ObjectId(item_id), width, height, keep_proportions)
+
+    if not file:
+        raise SuperdeskApiError.notFoundError(_("SAMS Image Asset not found"))
+
+    return await generate_response_for_file(file)
 
 
 @assets_bp.route("/sams/assets", methods=["POST"])
-def create():
+async def create():
     """
     Creates new Asset
     """
-    files = {"binary": request.files["binary"]}
-    docs = request.form.to_dict()
-    post_response = get_sams_client().assets.create(docs=docs, files=files, external_user_id=get_user_id(True))
+    files = {"binary": (await request.files)["binary"]}
+    docs = (await request.form).to_dict()
+    sams_client = get_sams_client()
+    post_response = sams_client.assets.create(docs=docs, files=files, external_user_id=get_user_id(True))
+    response = post_response.json()
     if post_response.status_code == 201:
+        if response.get("mimetype", "").startswith("image/"):
+            # Create renditions.
+            renditions = [k for k in get_app_config("RENDITIONS")["sams"].keys()]
+            for rendition in renditions:
+                dimensions = get_app_config("RENDITIONS")["sams"][rendition]
+                rendition_response = sams_client.images.generate_rendition(
+                    response["_id"],
+                    width=dimensions.get("width"),
+                    height=dimensions.get("height"),
+                    name=rendition,
+                    keep_proportions=True,
+                )
+
+                if not rendition_response.ok:
+                    # We want to continue, even if SAMS failed to generate the rendition
+                    # Instead we just log the error here and continue
+                    error_json = rendition_response.json()
+                    error_code = rendition_response.status_code
+                    description = error_json.get("description") or f"Error [{error_code}]"
+                    logger.error(f"Failed to generate SAMS image rendition: {description}")
+
         push_notification(
             "sams:asset:created",
-            item_id=post_response.json()["_id"],
+            item_id=response["_id"],
             user_id=get_user_id(True),
             session_id=get_auth()["_id"],
-            _etag=post_response.json()["_etag"],
+            _etag=response["_etag"],
             extension="sams",
         )
-    return post_response.json(), post_response.status_code
+    return response, post_response.status_code
 
 
 @assets_bp.route("/sams/assets/<item_id>", methods=["DELETE"])
@@ -92,7 +136,10 @@ def delete(item_id):
     try:
         etag = request.headers["If-Match"]
     except KeyError:
-        raise SuperdeskApiError.badRequestError("If-Match field missing in header")
+        raise SuperdeskApiError.badRequestError(_("If-Match field missing in header"))
+
+    if get_attachments_from_asset_id(item_id).count():
+        raise SuperdeskApiError.badRequestError(_("Asset is attached to a news item, cannot delete"))
 
     delete_response = get_sams_client().assets.delete(item_id=item_id, headers={"If-Match": etag})
     if delete_response.status_code != 204:
@@ -109,20 +156,20 @@ def delete(item_id):
 
 
 @assets_bp.route("/sams/assets/<item_id>", methods=["PATCH"])
-def update(item_id):
+async def update(item_id):
     """
     Uses item_id and updates the corresponding asset
     """
     try:
         etag = request.headers["If-Match"]
     except KeyError:
-        raise SuperdeskApiError.badRequestError("If-Match field missing in header")
+        raise SuperdeskApiError.badRequestError(_("If-Match field missing in header"))
 
-    if request.files.get("binary"):
+    if (await request.files).get("binary"):
         # The binary data was supplied so this must be a multipart request
         # Get the updates from the `request.form` attribute
-        files = {"binary": request.files["binary"]}
-        updates = request.form.to_dict()
+        files = {"binary": (await request.files)["binary"]}
+        updates = (await request.form).to_dict()
     else:
         # Only the metadata was supplied so this must be a standard JSON request
         # Get the updates from the `request.get_json` function
@@ -208,7 +255,6 @@ def unlock_asset_by_user(user_id, session_id):
 
 @assets_bp.route("/sams/assets/tags", methods=["GET"])
 def get_assets_tags():
-
     search_query = request.args.to_dict().get("query")
     query = {
         "bool": {

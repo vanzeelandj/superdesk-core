@@ -16,23 +16,20 @@ from lxml import etree
 
 
 class PANITFFileTestCase(TestCase):
-
     vocab = [{"_id": "genre", "items": [{"name": "Current"}]}]
 
-    def setUpForChildren(self):
-        super().setUpForChildren()
-        with self.app.app_context():
-            self.app.data.insert("vocabularies", self.vocab)
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.app.data.insert("vocabularies", self.vocab)
         dirname = os.path.dirname(os.path.realpath(__file__))
         fixture = os.path.normpath(os.path.join(dirname, "../fixtures", self.filename))
         provider = {"name": "Test"}
         with open(fixture, "rb") as f:
             xml = etree.parse(f)
-            self.item = PAFeedParser().parse(xml.getroot(), provider)
+            self.item = await PAFeedParser().parse(xml.getroot(), provider)
 
 
 class PAFileWithNoSubjects(PANITFFileTestCase):
-
     filename = "pa2.xml"
 
     def test_headline(self):
@@ -43,7 +40,6 @@ class PAFileWithNoSubjects(PANITFFileTestCase):
 
 
 class PATestCase(PANITFFileTestCase):
-
     filename = "pa1.xml"
 
     def test_slugline(self):
@@ -58,7 +54,6 @@ class PATestCase(PANITFFileTestCase):
 
 
 class PAEmbargoTestCase(PANITFFileTestCase):
-
     filename = "pa3.xml"
 
     def test_slugline(self):
@@ -66,7 +61,6 @@ class PAEmbargoTestCase(PANITFFileTestCase):
 
 
 class PAEntertainmentTest(PANITFFileTestCase):
-
     filename = "pa4.xml"
 
     def test_entertainment_category(self):
@@ -74,7 +68,6 @@ class PAEntertainmentTest(PANITFFileTestCase):
 
 
 class PACharsetConversionTest(PANITFFileTestCase):
-
     filename = "pa5.xml"
 
     def test_charset(self):

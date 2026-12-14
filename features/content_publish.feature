@@ -23,10 +23,15 @@ Feature: Content Publishing
       """
       [{"name": "Sports", "content_expiry": 60}]
       """
+      And "users"
+      """
+      [{"username": "author_user", "password": "pass", "email": "author@test.com", "first_name": "Author", "last_name": "User"}]
+      """
       When we post to "/archive" with success
       """
       [{"guid": "123", "type": "text", "headline": "test", "state": "fetched",
         "task": {"desk": "#desks._id#", "stage": "#desks.incoming_stage#", "user": "#CONTEXT_USER_ID#"},
+        "authors": [{"parent": "#users._id#", "name": "Author User"}],
         "subject":[{"qcode": "17004000", "name": "Statistics"}],
         "slugline": "test",
         "body_html": "Test Document body",
@@ -66,7 +71,7 @@ Feature: Content Publishing
       """
       {
         "name":"Channel 1","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
       """
@@ -74,7 +79,7 @@ Feature: Content Publishing
       """
       {
         "name":"Channel 2","media_type":"media", "subscriber_type": "wire", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}],
         "api_products": ["#products._id#"]
       }
@@ -100,19 +105,27 @@ Feature: Content Publishing
         "lock_user": "__none__"
         }]}
       """
+      When we get "/user_metrics/"
+      Then we get existing resource
+      """
+      {"_items": [
+        {"name": "published_articles", "value": 1, "user": "#users._id#"}
+      ]}
+      """
+
       When we enqueue published
       When we get "/publish_queue"
       Then we get list with 3 items
       """
       {
         "_items": [
-          {"state": "pending", "content_type": "text",
+          {"state": "success", "content_type": "text",
           "subscriber_id": "#digital#", "item_id": "123",
           "item_version": 2, "ingest_provider": "__none__",
           "destination": {
             "delivery_type": "email"
           }},
-          {"state": "pending", "content_type": "text",
+          {"state": "success", "content_type": "text",
           "subscriber_id": "#wire#", "item_id": "123", "item_version": 2,
           "ingest_provider": "__none__",
           "destination": {
@@ -165,6 +178,52 @@ Feature: Content Publishing
         ]
       }
       """
+      When we rewrite "123"
+      Then we get OK response
+      When we get "/user_metrics/"
+      Then we get existing resource
+      """
+      {"_items": [
+        {"name": "published_articles", "value": 1, "user": "#users._id#"}
+      ]}
+      """
+      When we publish "#archive._id#" with "correct" type and "corrected" state
+      """
+      {"headline": "test corrected"}
+      """
+      Then we get OK response
+      When we get "/user_metrics/"
+      Then we get existing resource
+      """
+      {"_items": [
+        {"name": "published_articles", "value": 1, "user": "#users._id#"}
+      ]}
+      """
+      When we publish "#archive._id#" with "unpublish" type and "unpublished" state
+      Then we get OK response
+      When we patch "/archive/#archive._id#"
+      """
+      {"state": "in_progress"}
+      """
+      Then we get OK response
+      When we publish "#archive._id#" with "publish" type and "published" state
+      Then we get OK response
+      When we get "/user_metrics/"
+      Then we get existing resource
+      """
+      {"_items": [
+        {"name": "published_articles", "value": 1, "user": "#users._id#"}
+      ]}
+      """
+      When we publish "#REWRITE_ID#" with "publish" type and "published" state
+      Then we get OK response
+      When we get "/user_metrics/"
+      Then we get existing resource
+      """
+      {"_items": [
+        {"name": "published_articles", "value": 1, "user": "#users._id#"}
+      ]}
+      """
 
     @auth
     @provider
@@ -213,7 +272,7 @@ Feature: Content Publishing
       """
       {
         "name":"Channel 1","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
       """
@@ -221,7 +280,7 @@ Feature: Content Publishing
       """
       {
         "name":"Channel 2","media_type":"media", "subscriber_type": "wire", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
       """
@@ -237,10 +296,10 @@ Feature: Content Publishing
       """
       {
         "_items": [
-          {"state": "pending", "content_type": "text", "destination": {"delivery_type": "email"},
+          {"state": "success", "content_type": "text", "destination": {"delivery_type": "email"},
           "subscriber_id": "#wire#", "item_id": "#_id#", "item_version": 2,
           "ingest_provider": "#providers.aap#"},
-          {"state": "pending", "content_type": "text", "destination": {"delivery_type": "email"},
+          {"state": "success", "content_type": "text", "destination": {"delivery_type": "email"},
           "subscriber_id": "#digital#", "item_version": 2, "item_id": "#_id#",
           "ingest_provider": "#providers.aap#"}
         ]
@@ -289,7 +348,7 @@ Feature: Content Publishing
       {
         "name":"Channel 3","media_type":"media", "subscriber_type": "digital",  "email": "test@test.com",
         "sequence_num_settings":{"min" : 1, "max" : 10},
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
       """
@@ -376,7 +435,7 @@ Feature: Content Publishing
       {
         "name":"Channel Direct","media_type":"media", "subscriber_type": "wire",  "email": "test@test.com",
         "sequence_num_settings":{"min" : 1, "max" : 10},
-        "products": ["#p_direct#"],
+        "products": ["#p_direct#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
       """
@@ -385,7 +444,7 @@ Feature: Content Publishing
       {
         "name":"Channel API","media_type":"media", "subscriber_type": "wire",  "email": "test@test.com",
         "sequence_num_settings":{"min" : 1, "max" : 10},
-        "api_products": ["#p_api#"]
+        "api_products": ["#p_api#"], "is_active": true
       }
       """
       Then we get latest
@@ -410,7 +469,7 @@ Feature: Content Publishing
       {"_items" : [
         {"item_id": "123", "headline": "publish via direct",
         "destination": {"format": "nitf", "delivery_type":"email"},
-        "item_version": 2, "content_type": "text", "state": "pending", "publishing_action": "published"}
+        "item_version": 2, "content_type": "text", "state": "success", "publishing_action": "published"}
       ]}
       """
       When we get "/items/123"
@@ -435,7 +494,7 @@ Feature: Content Publishing
       {"_items" : [
         {"item_id": "123", "headline": "publish via direct", "subscriber_id": "#sub_direct#",
         "destination": {"format": "nitf", "delivery_type":"email"},
-        "item_version": 2, "content_type": "text", "state": "pending", "publishing_action": "published"},
+        "item_version": 2, "content_type": "text", "state": "success", "publishing_action": "published"},
         {"item_id": "456", "headline": "publish via api", "subscriber_id": "#sub_api#",
         "destination": {"format": "ninjs", "delivery_type":"content_api"},
         "item_version": 2, "content_type": "text", "state": "success", "publishing_action": "published"}
@@ -488,7 +547,7 @@ Feature: Content Publishing
       {
         "name":"Channel 3","media_type":"media", "subscriber_type": "digital",  "email": "test@test.com",
         "sequence_num_settings":{"min" : 1, "max" : 10},
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
       """
@@ -549,7 +608,7 @@ Feature: Content Publishing
       """
       {
         "name":"Channel Direct","media_type":"media", "subscriber_type": "digital",  "email": "test@test.com",
-        "sequence_num_settings":{"min" : 1, "max" : 10},
+        "sequence_num_settings":{"min" : 1, "max" : 10}, "is_active": true,
         "products": ["#direct-product#"],
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
@@ -558,7 +617,7 @@ Feature: Content Publishing
       """
       {
         "name":"Channel API","media_type":"media", "subscriber_type": "digital",  "email": "test@test.com",
-        "sequence_num_settings":{"min" : 1, "max" : 10},
+        "sequence_num_settings":{"min" : 1, "max" : 10}, "is_active": true,
         "api_products": ["#api-product#"]
       }
       """
@@ -611,6 +670,7 @@ Feature: Content Publishing
       """
       {
         "name":"Channel 3",
+        "is_active": true,
         "media_type":"media",
         "subscriber_type": "digital",
         "email": "test@test.com",
@@ -658,7 +718,7 @@ Feature: Content Publishing
       When we publish "#archive._id#" with "publish" type and "published" state
       Then we get response code 400
       """
-        {"_issues": {"validator exception": "Publish failed due to {'headline': 'required field'}"}, "_status": "ERR"}
+        {"_issues": {"fields": {"headline": "required field"}, "validator exception": "[['HEADLINE is a required field']]"}, "_status": "ERR"}
       """
 
     @auth
@@ -688,12 +748,61 @@ Feature: Content Publishing
       """
       {
         "name":"Channel 3","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
       """
       And we publish "#archive._id#" with "publish" type and "published" state
       Then we get response code 200
+
+    @auth
+    Scenario: Scheduled content must be descheduled before publishing again
+      Given empty "subscribers"
+      And "desks"
+      """
+      [{"name": "Sports", "content_expiry": 60}]
+      """
+      And "validators"
+      """
+      [{"_id": "publish_text", "act": "publish", "type": "text", "schema":{}}]
+      """
+      And "archive"
+      """
+      [{"guid": "scheduled-once", "headline": "test", "_current_version": 1, "state": "fetched",
+        "task": {"desk": "#desks._id#", "stage": "#desks.incoming_stage#", "user": "#CONTEXT_USER_ID#"},
+        "slugline": "test", "body_html": "Test Document body"}]
+      """
+      When we concurrently schedule "#archive._id#"
+      """
+      {"publish_schedule": "#DATE+2#"}
+      """
+      When we get "/published"
+      Then we get list with 1 items
+      When we publish "#archive._id#" with "publish" type and "published" state
+      """
+      {"publish_schedule": "#DATE+3#"}
+      """
+      Then we get error 400
+      """
+      {"_issues": {"validator exception": "409: This article is already scheduled. Deschedule it before publishing again."}}
+      """
+      When we get "/published"
+      Then we get list with 1 items
+      When we patch "/archive/scheduled-once"
+      """
+      {"publish_schedule": null}
+      """
+      Then we get OK response
+      When we publish "scheduled-once" with "publish" type and "published" state
+      """
+      {"publish_schedule": "#DATE+3#"}
+      """
+      Then we get OK response
+      When we get "/archive/scheduled-once"
+      Then we get existing resource
+      """
+      {"state": "scheduled", "operation": "publish"}
+      """
 
     @auth @notification
     Scenario: Schedule a user content publish
@@ -724,7 +833,7 @@ Feature: Content Publishing
       """
       {
         "name":"Channel 3","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
       """
@@ -848,7 +957,7 @@ Feature: Content Publishing
       """
       {
         "name":"Channel 3","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
       """
@@ -932,7 +1041,7 @@ Feature: Content Publishing
       """
       [{
         "name":"Digital","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       },
       {
@@ -1004,7 +1113,7 @@ Feature: Content Publishing
       """
       {
         "name":"Channel 3","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
       """
@@ -1042,7 +1151,7 @@ Feature: Content Publishing
       """
       {
         "name":"Channel 3","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
       """
@@ -1081,7 +1190,7 @@ Feature: Content Publishing
       """
       {
         "name":"Channel 3","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
       """
@@ -1128,7 +1237,7 @@ Feature: Content Publishing
       """
       {
         "name":"Channel 3","media_type":"media", "subscriber_type": "wire", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}],
         "api_products": ["#products._id#"]
       }
@@ -1191,7 +1300,7 @@ Feature: Content Publishing
       """
       {
         "name":"Channel 3","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
       """
@@ -1272,7 +1381,7 @@ Feature: Content Publishing
       """
       {
         "name":"Channel 3","media_type":"media", "subscriber_type": "wire", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
       """
@@ -1425,7 +1534,7 @@ Feature: Content Publishing
       """
       {
         "name":"Channel 3","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
       """
@@ -1500,7 +1609,7 @@ Feature: Content Publishing
       {
         "name":"Channel direct","media_type":"media", "subscriber_type": "wire",
         "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#national-product#"],
+        "products": ["#national-product#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
       """
@@ -1509,7 +1618,7 @@ Feature: Content Publishing
       {
         "name":"Channel api","media_type":"media", "subscriber_type": "wire",
         "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "api_products": ["#sport-product#"]
+        "api_products": ["#sport-product#"], "is_active": true
       }
       """
       And we publish "#archive._id#" with "publish" type and "published" state
@@ -1576,7 +1685,7 @@ Feature: Content Publishing
       """
       [{"headline": "test", "_current_version": 1, "state": "fetched"}]
       """
-      And we login as user "foo" with password "bar" and user type "user"
+      And we login as user "foo" with password "barword" and user type "user"
       """
       {"user_type": "user", "email": "foo.bar@foobar.org"}
       """
@@ -1620,7 +1729,7 @@ Feature: Content Publishing
       """
       {
         "name":"Channel 3","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
       """
@@ -1703,7 +1812,7 @@ Feature: Content Publishing
       """
       {
         "name":"Channel 3","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
       """
@@ -1764,7 +1873,7 @@ Feature: Content Publishing
       """
       {
         "name":"Channel 3","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10},
-        "email": "test@test.com", "products": ["#products._id#"],
+        "email": "test@test.com", "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "AAP SMS", "delivery_type":"ODBC","config":{}}]
       }
       """
@@ -1814,7 +1923,7 @@ Feature: Content Publishing
       """
       {
         "name":"Channel 3","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
       """
@@ -1866,7 +1975,7 @@ Feature: Content Publishing
       """
       {
         "name":"Channel 3","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
       """
@@ -1882,7 +1991,7 @@ Feature: Content Publishing
       """
       {"_current_version": 3, "state": "corrected", "sign_off": "abc/foo", "operation": "correct", "task":{"desk": "#desks._id#", "stage": "#desks.incoming_stage#"}}
       """
-      When we login as user "bar" with password "foobar" and user type "admin"
+      When we login as user "bar" with password "foobar" and user type "administrator"
       """
       {"sign_off": "bar"}
       """
@@ -1950,7 +2059,7 @@ Feature: Content Publishing
       """
       {
         "name":"Digital","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
       """
@@ -1958,7 +2067,7 @@ Feature: Content Publishing
       """
       {
         "name":"Wire","media_type":"media", "subscriber_type": "wire", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
       """
@@ -2088,7 +2197,7 @@ Feature: Content Publishing
       """
       {
         "name":"Channel 3","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
       """
@@ -2150,6 +2259,20 @@ Feature: Content Publishing
       And "desks"
       """
       [{"name": "Sports", "content_expiry": 60}]
+      """
+      When we post to "/products" with success
+      """
+      {
+        "name":"prod-1","codes":"abc,xyz", "product_type": "both"
+      }
+      """
+      And we post to "/subscribers" with success
+      """
+      {
+        "name":"Channel 1","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
+        "products": ["#products._id#"], "is_active": true,
+        "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
+      }
       """
       When we post to "/archive" with success
       """
@@ -2296,7 +2419,8 @@ Feature: Content Publishing
       """
         [{"_id": "publish_embedded", "type": "picture", "act": "publish", "embedded": true,
           "schema": {"headline": {"type": "string","required": true}}},
-         {"_id": "publish_text", "type": "text", "act": "publish", "schema": {}}]
+         {"_id": "publish_text", "type": "text", "act": "publish", "schema": {}}
+        ]
       """
       And "desks"
       """
@@ -2304,18 +2428,33 @@ Feature: Content Publishing
       """
       And "archive"
       """
-      [{"guid": "123", "type": "text", "headline": "test", "_current_version": 1, "state": "in_progress",
+      [
+        {"_id": "234", "type": "picture", "_current_version": 1, "guid": "234", "state": "in_progress"},
+        {"guid": "123", "type": "text", "headline": "test", "_current_version": 1, "state": "in_progress",
         "task": {"desk": "#desks._id#", "stage": "#desks.incoming_stage#", "user": "#CONTEXT_USER_ID#"},
         "subject":[{"qcode": "17004000", "name": "Statistics"}], "body_html": "Test Document body",
         "associations": {
             "featureimage": {
                 "_id": "234",
+                "_current_version": 1,
                 "guid": "234",
                 "alt_text": "alt_text",
                 "description_text": "description_text",
                 "type": "picture",
                 "slugline": "s234",
-                "state": "in_progress"}}}]
+                "state": "in_progress",
+                "subject": [{"name": "subject", "parent": "05000000", "qcode": "05007000"}],
+                "anpa_category": [{"qcode": "category", "name": "categories"}]
+              }
+            }
+          }
+      ]
+      """
+      And "content_types"
+      """
+      [
+        {"_id": "picture", "schema": {"headline": {"required": true}, "copyrightholder": {"required": true}}}
+      ]
       """
       When we post to "/products" with success
       """
@@ -2327,15 +2466,36 @@ Feature: Content Publishing
       """
       {
         "name":"Channel 3","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
       """
       And we publish "#archive._id#" with "publish" type and "published" state
       Then we get error 400
       """
-      {"_issues": {"validator exception": "[[\"MEDIA'S HEADLINE is a required field\"]]"}, "_status": "ERR"}
+      {"_issues": {"validator exception": "[[\"MEDIA'S COPYRIGHTHOLDER is a required field\", \"MEDIA'S HEADLINE is a required field\"]]"}, "_status": "ERR"}
       """
+      When we publish "#archive._id#" with "publish" type and "published" state
+      """
+      {
+        "associations": {
+          "featureimage": {
+            "headline": "test",
+            "_id": "234",
+            "guid": "234",
+            "alt_text": "alt_text",
+            "description_text": "description_text",
+            "type": "picture",
+            "slugline": "s234",
+            "state": "in_progress",
+            "copyrightholder": "copy",
+            "subject": [{"name": "subject", "parent": "05000000", "qcode": "05007000"}],
+            "anpa_category": [{"qcode": "category", "name": "categories"}]
+          }
+        }
+      }
+      """
+      Then we get ok response
 
     @auth
     Scenario: Publish fails when embedded item does not exist
@@ -2363,6 +2523,8 @@ Feature: Content Publishing
                 "description_text": "description_text",
                 "type": "picture",
                 "slugline": "s234",
+                "subject": [{"name": "subject", "parent": "05000000", "qcode": "05007000"}],
+                "anpa_category": [{"qcode": "category", "name": "categories"}],
                 "state": "in_progress"}}}]
       """
       When we post to "/products" with success
@@ -2375,7 +2537,7 @@ Feature: Content Publishing
       """
       {
         "name":"Channel 3","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
       """
@@ -2407,7 +2569,7 @@ Feature: Content Publishing
       """
       {
         "name":"Channel 1","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
       """
@@ -2415,7 +2577,7 @@ Feature: Content Publishing
       """
       {
         "name":"Channel 2","media_type":"media", "subscriber_type": "wire", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
       """
@@ -2537,7 +2699,7 @@ Feature: Content Publishing
       """
       {
         "name":"Channel 1","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
       """
@@ -2593,7 +2755,7 @@ Feature: Content Publishing
       """
       {
         "name":"Channel 3","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
       """
@@ -2606,7 +2768,7 @@ Feature: Content Publishing
         {
                "guid": "234", "type": "picture", "slugline": "234", "headline": "234", "state": "in_progress",
             "task": {"desk": "#desks._id#", "stage": "#desks.incoming_stage#", "user": "#CONTEXT_USER_ID#"},
-            "renditions": {}
+            "renditions": {}, "byline": "original byline"
         },
           {
               "guid": "123", "type": "text", "headline": "test", "state": "in_progress", "profile": "profile1",
@@ -2622,13 +2784,16 @@ Feature: Content Publishing
                     "alt_text": "alt_text",
                     "description_text": "description_text",
                     "state": "in_progress",
+                    "subject": [{"name": "subject", "parent": "05000000", "qcode": "05007000"}],
+                    "anpa_category": [{"qcode": "category", "name": "categories"}],
                     "renditions": {},
-                    "task": {"desk": "#desks._id#", "stage": "#desks.incoming_stage#", "user": "#CONTEXT_USER_ID#"}
+                    "task": {"desk": "#desks._id#", "stage": "#desks.incoming_stage#", "user": "#CONTEXT_USER_ID#"},
+                    "byline": ""
                 },
                 "related--1": {
                   "_id": "text",
                   "type": "text",
-                  "order": "1"
+                  "order": 1
                 }
             }
           }
@@ -2645,7 +2810,8 @@ Feature: Content Publishing
         "associations": {
             "media--1": {
               "state": "published",
-              "task": {"desk": "#desks._id#", "stage": "#desks.incoming_stage#"}
+              "task": {"desk": "#desks._id#", "stage": "#desks.incoming_stage#"},
+              "byline": ""
             }
         },
         "task":{"desk": "#desks._id#", "stage": "#desks.incoming_stage#"}
@@ -2697,6 +2863,13 @@ Feature: Content Publishing
           }
         }
       }
+      """
+      When we get "/user_metrics/"
+      Then we get existing resource
+      """
+      {"_items": [
+        {"name": "published_articles", "value": 3, "user": "#CONTEXT_USER_ID#"}
+      ]}
       """
 
     @auth
@@ -2771,7 +2944,7 @@ Feature: Content Publishing
       """
       {
         "name":"Channel 3","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
       """
@@ -2799,6 +2972,8 @@ Feature: Content Publishing
                     "byline": "xyz",
                     "alt_text": "alt_text",
                     "description_text": "description_text",
+                    "subject": [{"name": "subject", "parent": "05000000", "qcode": "05007000"}],
+                    "anpa_category": [{"qcode": "category", "name": "categories"}],
                     "state": "in_progress",
                     "renditions": {
                         "original": {"CropLeft": 0, "CropRight": 800, "CropTop": 0, "CropBottom": 600}
@@ -2828,9 +3003,15 @@ Feature: Content Publishing
       {
         "associations": {
             "featuremedia": {
+                "_id": "234",
+                "guid": "234",
+                "type": "picture",
                 "byline": "foo",
                 "alt_text": "alt_text",
                 "description_text": "description_text",
+                "slugline": "slugline",
+                "subject": [{"name": "subject", "parent": "05000000", "qcode": "05007000"}],
+                "anpa_category": [{"qcode": "category", "name": "categories"}],
                 "headline": "234",
                 "renditions": {
                       "original": {"CropLeft": 0, "CropRight": 800, "CropTop": 0, "CropBottom": 600}
@@ -2873,6 +3054,8 @@ Feature: Content Publishing
             "headline": "some headline",
             "alt_text": "alt_text",
             "description_text": "description_text",
+            "subject": [{"name": "subject", "parent": "05000000", "qcode": "05007000"}],
+            "anpa_category": [{"qcode": "category", "name": "categories"}],
             "_type": "archive",
             "_current_version": 1
         }}}]
@@ -2887,7 +3070,7 @@ Feature: Content Publishing
       """
       {
         "name":"Channel 3","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
       """
@@ -2919,6 +3102,7 @@ Feature: Content Publishing
       """
       [{"_id": "234", "guid": "234", "type": "picture", "slugline": "s234", "state": "in_progress",
         "headline": "some headline", "_current_version": 1,
+        "alt_text": "foo", "description_text": "bar",
         "renditions": {"original": {"mimetype": "audio/mp3", "media": "5ae35d0095cc644f859a94c2",
             "href": "http://localhost:5000/api/upload-raw/5ae35d0095cc644f859a94c2"
         }}},
@@ -2928,6 +3112,7 @@ Feature: Content Publishing
         "associations": {"media--1": {
             "_id": "234", "guid": "234", "type": "picture", "slugline": "s234", "state": "in_progress",
             "headline": "some headline", "_type": "archive", "_current_version": 1,
+            "alt_text": "foo", "description_text": "foo",
             "renditions": {"original": {"mimetype": "audio/mp3", "media": "5ae35d0095cc644f859a94c2",
                 "href": "http://localhost:5000/api/upload-raw/5ae35d0095cc644f859a94c2"
         }}}}}]
@@ -2952,7 +3137,7 @@ Feature: Content Publishing
       """
       {
         "name":"Channel API","media_type":"media", "subscriber_type": "wire",  "email": "test@test.com",
-        "sequence_num_settings":{"min" : 1, "max" : 10},
+        "sequence_num_settings":{"min" : 1, "max" : 10}, "is_active": true,
         "api_products": ["#p_api#"]
       }
       """
@@ -2967,7 +3152,7 @@ Feature: Content Publishing
       {
         "name":"Subscriber 1","media_type":"media", "subscriber_type": "digital",
         "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "ninjs", "delivery_type":"http_push","config":{}}]
       }
       """
@@ -3011,7 +3196,7 @@ Feature: Content Publishing
                 }
             },
             {
-                "item_id": "123", "state": "pending", "content_type": "text",
+                "item_id": "123", "state": "success", "content_type": "text",
                 "subscriber_id": "#sub_reg#", "item_version": 2, "ingest_provider": "__none__",
                 "destination": {
                     "delivery_type": "http_push", "format": "ninjs", "name": "Test"
@@ -3068,7 +3253,7 @@ Feature: Content Publishing
       """
       {
         "name":"Channel 3","media_type":"media", "subscriber_type": "wire", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
       """
@@ -3331,6 +3516,9 @@ Feature: Content Publishing
                         "headline": "picture headline",
                         "alt_text": "alt_text",
                         "description_text": "description_text",
+                        "slugline": "slugline",
+                        "subject": [{"name": "subject", "parent": "05000000", "qcode": "05007000"}],
+                        "anpa_category": [{"qcode": "category", "name": "categories"}],
                         "format": "HTML",
                         "renditions": {
                             "original": {
@@ -3423,7 +3611,7 @@ Feature: Content Publishing
         """
         {
         "name":"Channel 3","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
         }
         """
@@ -3441,6 +3629,9 @@ Feature: Content Publishing
                     "headline": "picture headline",
                     "alt_text": "alt_text",
                     "description_text": "description_text",
+                    "slugline": "slugline",
+                    "subject": [{"name": "subject", "parent": "05000000", "qcode": "05007000"}],
+                    "anpa_category": [{"qcode": "category", "name": "categories"}],
                     "format": "HTML",
                     "renditions": {
                          "original": {
@@ -3732,6 +3923,9 @@ Feature: Content Publishing
                         "headline": "picture headline",
                         "alt_text": "alt_text",
                         "description_text": "description_text",
+                        "slugline": "slugline",
+                        "subject": [{"name": "subject", "parent": "05000000", "qcode": "05007000"}],
+                        "anpa_category": [{"qcode": "category", "name": "categories"}],
                         "format": "HTML",
                         "renditions": {
                             "original": {
@@ -3824,7 +4018,7 @@ Feature: Content Publishing
         """
         {
         "name":"Channel 3","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
         }
         """
@@ -3892,7 +4086,7 @@ Feature: Content Publishing
       """
       {
         "name":"Channel 3","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
       """
@@ -4014,6 +4208,20 @@ Feature: Content Publishing
 
     @auth
     Scenario: body_html is generated from draftJS state on correction
+        When we post to "/products" with success
+        """
+        {
+            "name":"prod-1","codes":"abc,xyz", "product_type": "both"
+        }
+        """
+        And we post to "/subscribers" with success
+        """
+        {
+          "name":"Channel 3","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
+          "products": ["#products._id#"], "is_active": true,
+          "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
+        }
+        """
         Given "archive"
         """
         [{"_id": "test_editor_gen_1", "guid": "test_editor_gen_1", "headline": "test", "state": "fetched"}]
@@ -4130,6 +4338,8 @@ Feature: Content Publishing
                       "headline": "234",
                       "alt_text": "alt_text",
                       "description_text": "description_text",
+                      "subject": [{"name": "subject", "parent": "05000000", "qcode": "05007000"}],
+                      "anpa_category": [{"qcode": "category", "name": "categories"}],
                       "state": "in_progress",
                       "renditions": {},
                       "task": {
@@ -4152,7 +4362,7 @@ Feature: Content Publishing
       """
       {
         "name":"Channel 3","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
       """
@@ -4336,7 +4546,7 @@ Feature: Content Publishing
           "operation": "publish"
       }
       """
-      
+
     @auth
     Scenario: Send correction with adding a featuremedia
       Given config update
@@ -4416,7 +4626,7 @@ Feature: Content Publishing
       """
       {
         "name":"Channel 3","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-        "products": ["#products._id#"],
+        "products": ["#products._id#"], "is_active": true,
         "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
       }
       """
@@ -4442,6 +4652,9 @@ Feature: Content Publishing
               "byline": "foo",
               "alt_text": "alt_text",
               "description_text": "description_text",
+              "slugline": "slugline",
+              "subject": [{"name": "subject", "parent": "05000000", "qcode": "05007000"}],
+              "anpa_category": [{"qcode": "category", "name": "categories"}],
               "headline": "234",
               "renditions": {
                     "original": {"CropLeft": 0, "CropRight": 800, "CropTop": 0, "CropBottom": 600}
@@ -4495,6 +4708,20 @@ Feature: Content Publishing
       And "desks"
       """
       [{"name": "Sports"}]
+      """
+      When we post to "/products" with success
+      """
+      {
+          "name":"prod-1","codes":"abc,xyz", "product_type": "both"
+      }
+      """
+      And we post to "/subscribers" with success
+      """
+      {
+        "name":"Channel 3","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
+        "products": ["#products._id#"], "is_active": true,
+        "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
+      }
       """
       When we post to "/archive" with success
       """
@@ -4576,6 +4803,20 @@ Feature: Content Publishing
           }
       ]
       """
+      When we post to "/products" with success
+      """
+      {
+          "name":"prod-1","codes":"abc,xyz", "product_type": "both"
+      }
+      """
+      And we post to "/subscribers" with success
+      """
+      {
+        "name":"Channel 3","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
+        "products": ["#products._id#"], "is_active": true,
+        "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
+      }
+      """
       When we publish "123" with "publish" type and "published" state
       Then we get OK response
       And we get existing resource
@@ -4656,6 +4897,8 @@ Feature: Content Publishing
                         "headline": "related item",
                         "alt_text": "alt_text",
                         "description_text": "description_text",
+                        "subject": [{"name": "subject", "parent": "05000000", "qcode": "05007000"}],
+                        "anpa_category": [{"qcode": "category", "name": "categories"}],
                         "type": "picture",
                         "state": "submitted",
                         "operation": "duplicate",
@@ -4693,6 +4936,20 @@ Feature: Content Publishing
             }
         }
         """
+      When we post to "/products" with success
+      """
+      {
+          "name":"prod-1","codes":"abc,xyz", "product_type": "both"
+      }
+      """
+      And we post to "/subscribers" with success
+      """
+      {
+        "name":"Channel 3","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
+        "products": ["#products._id#"], "is_active": true,
+        "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
+      }
+      """
       When we publish "123" with "publish" type and "published" state
       Then we get OK response
       When we get "/archive/234"
@@ -4709,4 +4966,697 @@ Feature: Content Publishing
             "state": "published",
             "operation": "publish"
         }
+      """
+
+    @auth
+    Scenario: We can correct a media associated item
+      Given config update
+      """
+      { "PUBLISH_ASSOCIATED_ITEMS": true}
+      """
+      And "validators"
         """
+        [
+            {"_id": "publish_text", "act": "publish", "type": "text", "schema":{}}
+        ]
+        """
+      And "desks"
+        """
+        [{"name": "Sports", "members":[{"user":"#CONTEXT_USER_ID#"}]}]
+        """
+      And "archive"
+        """
+        [
+            {
+                "_id": "1234",
+                "guid": "1234",
+                "slugline": "picture",
+                "headline": "picture",
+                "alt_text": "alt_text",
+                "description_text": "description_text",
+                "type": "picture",
+                "state": "in_progress",
+                "operation": "update",
+                "task": {
+                    "desk": "#desks._id#",
+                    "stage": "#desks.incoming_stage#",
+                    "user": "#CONTEXT_USER_ID#"
+                }
+            }
+        ]
+      """
+      When we post to "/products" with success
+      """
+      {
+          "name":"prod-1","codes":"abc,xyz", "product_type": "both"
+      }
+      """
+      And we post to "/subscribers" with success
+      """
+      {
+        "name":"Channel 3", "subscriber_type": "all", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
+        "products": ["#products._id#"], "is_active": true,
+        "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
+      }
+      """
+      # TODO-ASYNC: This test will fail, because there is no formatter for picture types, so corrections won't work
+      #             as it uses the publish queue to determine correction subscribers
+      When we publish "1234" with "publish" type and "published" state
+      Then we get OK response
+      And we get existing resource
+      """
+        {
+            "_id": "1234",
+            "guid": "1234",
+            "_current_version": 2,
+            "slugline": "picture",
+            "headline": "picture",
+            "alt_text": "alt_text",
+            "description_text": "description_text",
+            "type": "picture",
+            "state": "published",
+            "operation": "publish"
+        }
+      """
+      When we enqueue published
+      When we publish "1234" with "correct" type and "corrected" state
+      """
+      {
+        "headline": "corrected",
+        "correction_sequence": "2"
+      }
+      """
+      Then we get OK response
+      And we get existing resource
+      """
+      {
+          "_id": "1234",
+          "guid": "1234",
+          "slugline": "picture",
+          "headline": "corrected"
+      }
+
+      """
+
+    @auth
+    Scenario: We update picture metadata on publish
+      Given config update
+      """
+      {"PICTURE_METADATA_MAPPING": {"slugline": "Title", "extra.transref": "JobId"}}
+      """
+      And "desks"
+      """
+      [{"name": "Sports", "members":[{"user":"#CONTEXT_USER_ID#"}]}]
+      """
+      When we upload a file "bike.jpg" to "archive"
+      When we patch "archive/#archive._id#"
+      """
+      {
+        "slugline": "test publish",
+        "extra": {"transref": "1234"}
+      }
+      """
+      Then we get OK response
+
+      When we publish "#archive._id#" with "publish" type and "published" state
+      """
+      {
+      }
+      """
+      Then we get OK response
+      And we get picture metadata "{{ archive_publish.renditions.original.media }}"
+      """
+      {"JobId": "1234", "Title": "test publish"}
+      """
+      And we get picture metadata "{{ archive_publish.renditions.viewImage.media }}"
+      """
+      {"JobId": "1234", "Title": "test publish"}
+      """
+      And we get picture metadata "{{ archive_publish.renditions.thumbnail.media }}"
+      """
+      {"JobId": "1234", "Title": "test publish"}
+      """
+
+      When we get "/published"
+      Then we get list with 1 items
+      And we get picture metadata "{{ items.0.renditions.original.media }}"
+      """
+      {"JobId": "1234", "Title": "test publish"}
+      """
+      And we get picture metadata "{{ items.0.renditions.viewImage.media }}"
+      """
+      {"JobId": "1234", "Title": "test publish"}
+      """
+      And we get picture metadata "{{ items.0.renditions.thumbnail.media }}"
+      """
+      {"JobId": "1234", "Title": "test publish"}
+      """
+
+    @auth
+    Scenario: We update associated picture metadata on publish
+      Given "archive"
+      """
+      [
+        {
+          "_current_version": 1,
+          "type": "picture",
+          "guid": "picture",
+          "slugline": "picture",
+          "state": "fetched"
+        },
+        {
+          "guid": "story",
+          "type": "text",
+          "slugline": "story",
+          "headline": "story headline",
+          "state": "in_progress",
+          "associations": {
+            "picture": {
+              "_current_version": 1,
+              "guid": "picture",
+              "slugline": "picture",
+              "state": "fetched",
+              "type": "picture"
+            }
+          }
+        }
+      ]
+      """
+      And "desks"
+      """
+      [{"name": "Sports", "members":[{"user":"#CONTEXT_USER_ID#"}]}]
+      """
+      When we post to "/products" with success
+      """
+      {
+        "name":"prod-1","codes":"abc,xyz", "product_type": "both"
+      }
+      """
+      And we post to "/subscribers" with success
+      """
+      {
+        "name":"Channel 3","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
+        "products": ["#products._id#"], "is_active": true,
+        "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
+      }
+      """
+      When we publish "story" with "publish" type and "published" state
+      """
+      {
+          "guid": "story",
+          "type": "text",
+          "slugline": "story",
+          "state": "in_progress",
+          "headline": "story headline",
+          "associations": {
+            "picture": {
+              "_id": "picture",
+              "_current_version": 1,
+              "guid": "picture",
+              "slugline": "updated slugline",
+              "type": "picture",
+              "state": "fetched"
+            }
+          }
+      }
+      """
+      Then we get OK response
+      When we get "/published"
+      Then we get list with 2 items
+      """
+      {
+        "_items": [
+          {"_id": "picture", "slugline": "updated slugline"},
+          {"_id": "story", "associations": {"picture": {"slugline": "updated slugline"}}}
+        ]
+      }
+      """
+
+    @auth
+    Scenario: Publishing item with associated image still in progress, without modifying the image
+      Given config update
+      """
+      {
+        "PUBLISH_ASSOCIATED_ITEMS": true
+      }
+      """
+      And "validators"
+        """
+        [
+            {"_id": "publish_text", "act": "publish", "type": "text", "schema":{}}
+        ]
+        """
+      And "desks"
+        """
+        [{"name": "Sports", "members":[{"user":"#CONTEXT_USER_ID#"}]}]
+        """
+      And "archive"
+        """
+        [
+            {
+                "_id": "img1",
+                "guid": "img1",
+                "slugline": "picture",
+                "headline": "picture",
+                "type": "picture",
+                "state": "in_progress",
+                "_current_version": 1
+            },
+            {
+                "_id": "text1",
+                "guid": "text1",
+                "slugline": "story",
+                "headline": "story headline",
+                "type": "text",
+                "state": "in_progress",
+                "_current_version": 1,
+                "associations": {
+                  "picture": {
+                    "_id": "img1",
+                    "guid": "img1",
+                    "slugline": "picture",
+                    "type": "picture",
+                    "state": "in_progress",
+                    "_current_version": 1
+                  }
+                },
+                "task": {
+                  "desk": "#desks._id#",
+                  "stage": "#desks.incoming_stage#",
+                  "user": "#CONTEXT_USER_ID#"
+                }
+            }
+        ]
+        """
+      When we post to "/products" with success
+      """
+      {
+        "name":"prod-1","codes":"abc,xyz", "product_type": "both"
+      }
+      """
+      And we post to "/subscribers" with success
+      """
+      {
+        "name":"Channel 3","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
+        "products": ["#products._id#"], "is_active": true,
+        "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
+      }
+      """
+      When we publish "text1" with "publish" type and "published" state
+      Then we get OK response
+      And we get existing resource
+      """
+        {
+            "_id": "text1",
+            "guid": "text1",
+            "slugline": "story",
+            "headline": "story headline",
+            "state": "published",
+            "operation": "publish",
+            "associations": {
+                "picture": {
+                  "_id": "img1",
+                  "slugline": "picture",
+                  "state": "published",
+                  "_current_version": 2
+                }
+            }
+        }
+      """
+
+    @auth @notification
+    Scenario: Update published article with associated images without errors (SDESK-7755)
+      Given empty "subscribers"
+      And config update
+      """
+      { "PUBLISH_ASSOCIATED_ITEMS": true,
+        "PICTURE_METADATA_MAPPING": {}
+      }
+      """
+      And "desks"
+      """
+      [{ "name": "News", "content_expiry": 60 }]
+      """
+      And "validators"
+      """
+      [
+        {"_id": "publish_text", "act": "publish", "type": "text", "schema": {}},
+        {"_id": "correct_text", "act": "correct", "type": "text", "schema": {}},
+        {"_id": "publish_picture", "act": "publish", "type": "picture", "schema": {}}
+      ]
+      """
+      And "vocabularies"
+      """
+      [{
+        "_id": "crop_sizes",
+        "unique_field": "name",
+        "items": [
+          {"is_active": true, "name": "original", "width": 800, "height": 600}
+        ]
+      }]
+      """
+      And "archive"
+      """
+      [
+        {
+          "_id": "img-1",
+          "guid": "img-1",
+          "_current_version": 1,
+          "type": "picture",
+          "slugline": "Associated image",
+          "headline": "Associated image",
+          "state": "in_progress",
+          "task": {
+            "desk": "#desks._id#",
+            "stage": "#desks.incoming_stage#",
+            "user": "#CONTEXT_USER_ID#"
+          },
+          "renditions": {
+            "original": {"width": 800, "height": 600, "media": "media-id-1"}
+          }
+        },
+        {
+          "_id": "art-1",
+          "guid": "art-1",
+          "_current_version": 1,
+          "type": "text",
+          "headline": "Main Article",
+          "slugline": "Main Article",
+          "body_html": "Initial article body",
+          "state": "in_progress",
+          "task": {
+            "desk": "#desks._id#",
+            "stage": "#desks.incoming_stage#",
+            "user": "#CONTEXT_USER_ID#"
+          },
+          "associations": {
+            "featuremedia": {
+              "_id": "img-1",
+              "guid": "img-1",
+              "type": "picture",
+              "slugline": "Associated image",
+              "headline": "Associated image",
+              "state": "in_progress",
+              "renditions": {
+                "original": {"width": 800, "height": 600, "media": "media-id-1"}
+              }
+            }
+          }
+        }
+      ]
+      """
+
+      # Step 1: Schedule the article with its associated image
+      When we publish "art-1" with "publish" type and "published" state
+      """
+      {
+          "publish_schedule": "#DATE+1#",
+          "schedule_settings": {"time_zone": "Europe/Prague"}
+      }
+      """
+      Then we get OK response
+
+      # Step 2: Let the scheduled items publish
+      When the publish schedule lapses
+      """
+      ["art-1", "img-1"]
+      """
+
+      # Step 3: Complete the publish queue workflow
+      When we enqueue published
+      And we transmit items
+      And run import legal publish queue
+
+      # Step 4: Verify both items are now published
+      When we get "/archive/art-1"
+      Then we get existing resource
+      """
+      {
+        "_id": "art-1",
+        "state": "published"
+      }
+      """
+
+      When we get "/archive/img-1"
+      Then we get existing resource
+      """
+      {
+        "_id": "img-1",
+        "state": "published"
+      }
+      """
+
+      # Step 5: Update only text fields of the published article
+      When we publish "art-1" with "correct" type and "corrected" state
+      """
+      {
+        "headline": "Main Article Updated",
+        "body_html": "Updated article body text"
+      }
+      """
+      Then we get OK response
+
+      # Step 6: Verify article republished successfully with image intact
+      When we get "/archive/art-1"
+      Then we get existing resource
+      """
+      {
+        "_id": "art-1",
+        "headline": "Main Article Updated",
+        "body_html": "Updated article body text"
+      }
+      """
+
+      # Step 7: Verify the associated image remains unchanged
+      When we get "/archive/img-1"
+      Then we get existing resource
+      """
+      {
+        "_id": "img-1",
+        "headline": "Associated image"
+      }
+      """
+
+    @auth
+    Scenario: Associated image maintains correct schedule and timezone across publish, deschedule, and reschedule
+      Given empty "subscribers"
+      And config update
+      """
+      { "PUBLISH_ASSOCIATED_ITEMS": true }
+      """
+      And "desks"
+      """
+      [{ "name": "News", "content_expiry": 60 }]
+      """
+      And "validators"
+      """
+      [{ "_id": "publish_text", "act": "publish", "type": "text", "schema": {} }]
+      """
+      And "archive"
+      """
+      [
+        {
+          "_id": "img-1",
+          "guid": "img-1",
+          "_current_version": 1,
+          "type": "picture",
+          "slugline": "Associated image",
+          "headline": "Associated image",
+          "state": "in_progress",
+          "task": {
+            "desk": "#desks._id#",
+            "stage": "#desks.incoming_stage#",
+            "user": "#CONTEXT_USER_ID#"
+          },
+          "renditions": {}
+        },
+        {
+          "_id": "art-1",
+          "guid": "art-1",
+          "_current_version": 1,
+          "headline": "Main Article",
+          "slugline": "Main Article",
+          "body_html": "Article body",
+          "state": "in_progress",
+          "task": {
+            "desk": "#desks._id#",
+            "stage": "#desks.incoming_stage#",
+            "user": "#CONTEXT_USER_ID#"
+          },
+          "associations": {
+            "media--1": {
+              "_id": "img-1",
+              "_current_version": 1,
+              "guid": "img-1",
+              "type": "picture",
+              "slugline": "Associated image",
+              "headline": "Associated image",
+              "state": "in_progress",
+              "renditions": {},
+              "task": {
+                "desk": "#desks._id#",
+                "stage": "#desks.incoming_stage#",
+                "user": "#CONTEXT_USER_ID#"
+              }
+            }
+          }
+        }
+      ]
+      """
+
+      # Schedule article & image in Europe/Prague
+      When we publish "art-1" with "publish" type and "published" state
+      """
+      {
+          "publish_schedule": "2035-04-01T10:00:00+0200",
+          "schedule_settings": { "time_zone": "Europe/Prague" }
+      }
+      """
+      Then we get OK response
+
+    # Validate both article and image are scheduled
+      When we get "/archive/art-1"
+      Then we get existing resource
+      """
+      {
+          "_id": "art-1",
+          "guid": "art-1",
+          "state": "scheduled",
+          "operation": "publish",
+          "publish_schedule": "2035-04-01T08:00:00+0000",
+          "schedule_settings": {
+            "time_zone": "Europe/Prague",
+            "utc_publish_schedule": "2035-04-01T08:00:00+0000"
+          },
+          "associations": {
+            "media--1": {
+              "guid": "img-1",
+              "type": "picture",
+              "state": "scheduled",
+              "operation": "publish"
+          }
+        }
+      }
+      """
+
+      # Validate image scheduled
+      When we get "/archive/img-1"
+      Then we get existing resource
+      """
+      {
+          "_id": "img-1",
+          "guid": "img-1",
+          "state": "scheduled",
+          "operation": "publish",
+          "publish_schedule": "2035-04-01T08:00:00+0000",
+          "schedule_settings": {
+            "time_zone": "Europe/Prague",
+            "utc_publish_schedule": "2035-04-01T08:00:00+0000"
+        }
+      }
+      """
+
+      # Deschedule article (and image should also be descheduled)
+      When we patch "/archive/art-1"
+      """
+      { "publish_schedule": null }
+      """
+      Then we get OK response
+
+      # Validate image also descheduled
+      When we get "/archive/img-1"
+      Then we get existing resource
+      """
+      {
+          "_id": "img-1",
+          "guid": "img-1",
+          "state": "in_progress",
+          "operation": "deschedule"
+      }
+      """
+
+      # Reschedule article & image in America/New_York
+      When we publish "art-1" with "publish" type and "published" state
+      """
+      {
+          "publish_schedule": "2035-04-01T08:00:00-0400",
+          "schedule_settings": { "time_zone": "America/New_York" }
+      }
+      """
+      Then we get OK response
+
+      # Validate image scheduled in New York timezone
+      When we get "/archive/img-1"
+      Then we get existing resource
+      """
+      {
+          "_id": "img-1",
+          "guid": "img-1",
+          "state": "scheduled",
+          "operation": "publish",
+          "publish_schedule": "2035-04-01T12:00:00+0000",
+          "schedule_settings": {
+            "time_zone": "America/New_York",
+            "utc_publish_schedule": "2035-04-01T12:00:00+0000"
+        }
+      }
+      """
+
+    @auth
+    Scenario: Scheduling an article with an already scheduled image
+      Given empty "subscribers"
+      And config update
+      """
+      {"PUBLISH_ASSOCIATED_ITEMS": true}
+      """
+      And "desks"
+      """
+      [{"name": "News", "content_expiry": 60}]
+      """
+      And "validators"
+      """
+      [{"_id": "publish_text", "act": "publish", "type": "text", "schema": {}}]
+      """
+      And "archive"
+      """
+      [{"_id": "scheduled-image", "guid": "scheduled-image", "_current_version": 1,
+        "type": "picture", "headline": "Image", "slugline": "Image", "state": "in_progress",
+        "task": {"desk": "#desks._id#", "stage": "#desks.incoming_stage#", "user": "#CONTEXT_USER_ID#"},
+        "renditions": {}}]
+      """
+      When we publish "scheduled-image" with "publish" type and "published" state
+      """
+      {"publish_schedule": "#DATE+2#"}
+      """
+      Then we get OK response
+      When we publish "scheduled-image" with "publish" type and "published" state
+      """
+      {"publish_schedule": "#DATE+2#"}
+      """
+      Then we get error 400
+      Given "archive"
+      """
+      [{"_id": "article-with-scheduled-image", "guid": "article-with-scheduled-image",
+        "_current_version": 1, "headline": "Article", "slugline": "Article",
+        "body_html": "Article body", "state": "in_progress",
+        "task": {"desk": "#desks._id#", "stage": "#desks.incoming_stage#", "user": "#CONTEXT_USER_ID#"},
+        "associations": {"media--1": {"_id": "scheduled-image", "guid": "scheduled-image",
+          "_current_version": 2, "type": "picture", "headline": "Image", "slugline": "Image",
+          "state": "scheduled", "operation": "publish", "renditions": {},
+          "task": {"desk": "#desks._id#", "stage": "#desks.incoming_stage#", "user": "#CONTEXT_USER_ID#"}}}}]
+      """
+      When we publish "article-with-scheduled-image" with "publish" type and "published" state
+      """
+      {"publish_schedule": "#DATE+2#"}
+      """
+      Then we get OK response
+      When we get "/archive/scheduled-image"
+      Then we get existing resource
+      """
+      {"state": "scheduled", "operation": "publish"}
+      """
+      When we get "/published?published_id=1&where=%7B%22item_id%22%3A%22scheduled-image%22%7D"
+      Then we get list with 1 items
+      """
+      {"_items": [{"item_id": "scheduled-image"}]}
+      """

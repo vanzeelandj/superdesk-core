@@ -11,7 +11,6 @@
 from lxml import etree  # noqa
 from lxml.etree import ParseError  # noqa
 from lxml import html
-from superdesk import config
 
 
 # from https://developer.mozilla.org/en-US/docs/Web/HTML/Block-level_elements
@@ -109,7 +108,7 @@ def parse_html(html, content="xml", lf_on_block=False, space_on_elements=False, 
     if content == "xml":
         # to preserve 'carriage return' otherwise it gets stripped.
         html = html.replace("\r", "&#13;")
-        parser = etree.XMLParser(recover=True, remove_blank_text=True)
+        parser = etree.XMLParser(recover=True, remove_blank_text=True, resolve_entities=False)
         root = etree.fromstring("<div>" + html + "</div>", parser)
     elif content == "html":
         parser = etree.HTMLParser(recover=True, remove_blank_text=True)
@@ -169,12 +168,14 @@ def clean_html(elem):
     :param etree._Element elem: element to clean (will be converted to HtmlElement if it is not already one
     :return html.HtmlElement: cleaned element
     """
+    from superdesk.core import get_app_config
+
     if not isinstance(elem, html.HtmlElement):
-        elem = html.fromstring(etree.tostring(elem))
+        elem = html.fromstring(etree.tostring(elem, encoding="unicode"))
     safe_attrs = set(html.defs.safe_attrs)
     safe_attrs.remove("class")
     cleaner = html.clean.Cleaner(
-        allow_tags=config.HTML_TAGS_WHITELIST, remove_unknown_tags=False, safe_attrs=safe_attrs
+        allow_tags=get_app_config("HTML_TAGS_WHITELIST"), remove_unknown_tags=False, safe_attrs=safe_attrs
     )
     return cleaner.clean_html(elem)
 

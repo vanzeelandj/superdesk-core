@@ -8,36 +8,45 @@
 # AUTHORS and LICENSE files distributed with this source code, or
 # at https://www.sourcefabric.org/superdesk/license
 
+import superdesk
+from superdesk.publish_async.publish_cache import PublishCache
+from superdesk.publish_async.utils import test_products_against_item
 
 from .ninjs_formatter import NINJSFormatter
-import superdesk
 
 
 class NewsroomNinjsFormatter(NINJSFormatter):
+    name = "Newsroom NINJS"
+    type = "newsroom ninjs"
+
     def __init__(self):
-        self.format_type = "newsroom ninjs"
         self.can_preview = False
         self.can_export = False
         self.internal_renditions = ["original", "viewImage", "baseImage"]
 
-    def _format_products(self, article):
+    async def _format_products(self, article):
         """
         Return a list of API product id's that the article matches.
 
         :param article:
         :return:
         """
-        result = superdesk.get_resource_service("product_tests").test_products(article, lookup=None)
-        return [{"code": p["product_id"], "name": p.get("name")} for p in result if p.get("matched", False)]
+        await PublishCache.init()
+        matches = test_products_against_item(article)
 
-    def _transform_to_ninjs(self, article, subscriber, recursive=True):
-        ninjs = super()._transform_to_ninjs(article, subscriber, recursive)
+        return [{"code": p["product_id"], "name": p["name"]} for p in matches if p["matched"]]
 
-        if article.get("ingest_id") and article.get("auto_publish"):
+    async def _transform_to_ninjs(self, article, subscriber, recursive=True):
+        ninjs = await super()._transform_to_ninjs(article, subscriber, recursive)
+
+        if article.get("ingest_id") and (
+            article.get("auto_publish") or (article.get("extra") or {}).get("publish_ingest_id_as_guid")
+        ):
             ninjs["guid"] = article.get("ingest_id")
-            ninjs["version"] = article.get("ingest_version")
+            if article.get("ingest_version"):
+                ninjs["version"] = article["ingest_version"]
 
-        ninjs["products"] = self._format_products(article)
+        ninjs["products"] = await self._format_products(article)
 
         if article.get("assignment_id"):
             assignment = superdesk.get_resource_service("assignments").find_one(req=None, _id=article["assignment_id"])

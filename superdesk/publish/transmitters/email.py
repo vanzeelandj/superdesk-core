@@ -10,13 +10,12 @@
 
 import json
 
-from flask import current_app as app
-from superdesk.emails import send_email
+from superdesk.core import get_app_config, get_current_app
+from superdesk.core.emails import send_email_async, EmailAttachment
 from superdesk.publish import register_transmitter
 from superdesk.publish.publish_service import PublishService
 from superdesk.errors import PublishEmailError
 from superdesk.media.media_operations import get_watermark
-from flask_mail import Attachment
 from PIL import Image
 import io
 import logging
@@ -36,7 +35,7 @@ class EmailPublishService(PublishService):
 
     NAME = "Email"
 
-    def _transmit(self, queue_item, subscriber):
+    async def _transmit(self, queue_item, subscriber):
         config = queue_item.get("destination", {}).get("config", {})
 
         try:
@@ -48,18 +47,20 @@ class EmailPublishService(PublishService):
             except Exception:
                 item = {}
 
-            admins = app.config["ADMINS"]
+            admins = get_app_config("ADMINS")
             recipients = [r.strip() for r in config.get("recipients", "").split(";") if r.strip()]
             bcc = [r.strip() for r in config.get("recipients_bcc", "").split(";") if r.strip()]
             if not recipients and not bcc:
-                raise PublishEmailError.recipientNotFoundError(LookupError("recipient and bcc fields are empty!"))
+                raise await PublishEmailError.recipientNotFoundError(
+                    LookupError("recipient and bcc fields are empty!")
+                ).send_notifications()
 
             subject = item.get("message_subject", "Story: {}".format(queue_item["item_id"]))
             text_body = item.get("message_text", queue_item["formatted_item"])
             html_body = item.get("message_html", queue_item["formatted_item"])
 
             # Attach feature media if required
-            attachments = []
+            attachments: list[EmailAttachment] = []
             if config.get("attach_media") and item.get("renditions"):
                 # The CID can be used to embbed the image in the html template email like <img src=CID:cid-value>
                 cid = config.get("media_cid", "")
@@ -67,7 +68,7 @@ class EmailPublishService(PublishService):
                 rendition = config.get("media_rendition", "")
                 media_item = item.get("renditions", {}).get(rendition)
                 if media_item and rendition:
-                    media = app.media.get(media_item["media"], resource="upload")
+                    media = get_current_app().media.get(media_item["media"], resource="upload")
                     im = Image.open(media)
                     if config.get("watermark", False):
                         im = get_watermark(im)
@@ -76,16 +77,16 @@ class EmailPublishService(PublishService):
                     im.save(binary, "jpeg", quality=80)
 
                     attachments.append(
-                        Attachment(
+                        EmailAttachment(
                             filename=media.name,
                             content_type=media.content_type,
                             data=binary.getvalue(),
-                            headers=[("Content-ID", cid)],
+                            cid=cid,
                         )
                     )
 
-            # sending email synchronously
-            send_email(
+            # sending email in this task (don't send this as a Celery Task)
+            await send_email_async(
                 subject=subject,
                 sender=admins[0],
                 recipients=recipients,
@@ -93,10 +94,11 @@ class EmailPublishService(PublishService):
                 html_body=html_body,
                 bcc=bcc,
                 attachments=attachments,
+                raise_exceptions=True,
             )
 
         except Exception as ex:
-            raise PublishEmailError.emailError(ex, queue_item.get("destination"))
+            raise await PublishEmailError.emailError(ex, queue_item.get("destination")).send_notifications()
 
 
 register_transmitter("email", EmailPublishService(), errors)

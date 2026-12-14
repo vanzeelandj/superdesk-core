@@ -9,9 +9,10 @@
 # at https://www.sourcefabric.org/superdesk/license
 
 import logging
-from flask import g
+from superdesk.flask import g
 from superdesk.resource import Resource
-from superdesk.services import BaseService
+from superdesk.eve_async import AsyncBaseService
+from superdesk.core.resources import ResourceModelType
 
 log = logging.getLogger(__name__)
 
@@ -28,11 +29,27 @@ class AuditResource(Resource):
         "extra": {"type": "dict"},
         "user": Resource.rel("users", False),
     }
-    exclude = {endpoint_name, "activity", "dictionaries", "macros", "archive_history", "formatters"}
+    exclude = {
+        endpoint_name,
+        "activity",
+        "dictionaries",
+        "macros",
+        "archive_history",
+        "formatters",
+        "ai",
+        "ai_data_op",
+        "archive_autosave",
+        "archive_lock",
+        "preferences",
+        "usage_metrics",
+    }
 
 
-class AuditService(BaseService):
-    def on_generic_inserted(self, resource, docs):
+class AuditService(AsyncBaseService):
+    async def on_pydantic_resource_inserted(self, doc: ResourceModelType):
+        await self.on_generic_inserted(doc.model_resource_name, [doc.to_dict()])
+
+    async def on_generic_inserted(self, resource, docs):
         if resource in AuditResource.exclude:
             return
 
@@ -56,9 +73,12 @@ class AuditService(BaseService):
             "audit_id": self._extract_doc_id(docs[0]),
         }
 
-        self.post([audit])
+        await self.post_async([audit])
 
-    def on_generic_updated(self, resource, doc, original):
+    async def on_pydantic_resource_updated(self, original: ResourceModelType, updates: dict):
+        await self.on_generic_updated(original.model_resource_name, updates, original.to_dict())
+
+    async def on_generic_updated(self, resource, doc, original):
         if resource in AuditResource.exclude:
             return
 
@@ -75,9 +95,12 @@ class AuditService(BaseService):
         }
         if "_id" not in doc:
             audit["extra"]["_id"] = original.get("_id", None)
-        self.post([audit])
+        await self.post_async([audit])
 
-    def on_generic_deleted(self, resource, doc):
+    async def on_pydantic_resource_deleted(self, doc: ResourceModelType):
+        await self.on_generic_deleted(doc.model_resource_name, doc.to_dict())
+
+    async def on_generic_deleted(self, resource, doc):
         if resource in AuditResource.exclude:
             return
 
@@ -92,7 +115,7 @@ class AuditService(BaseService):
             "extra": doc,
             "audit_id": self._extract_doc_id(doc),
         }
-        self.post([audit])
+        await self.post_async([audit])
 
     def _extract_doc_id(self, doc):
         """
@@ -105,8 +128,6 @@ class AuditService(BaseService):
             # do not return an id for items that have a dictionary id
             if not isinstance(id, dict):
                 return id
-            else:
-                None
         except Exception:
             return None
         return None

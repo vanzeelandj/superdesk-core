@@ -6,11 +6,11 @@
 Configuration
 =============
 
-We use ``flask.app.config``, so to use it do::
+We use ``superdesk.core.get_app_config``, so to use it do::
 
-    from flask import current_app as app
+    from superdesk.core import get_app_config
 
-    print(app.config['SERVER_DOMAIN'])
+    print(get_app_config("SERVER_DOMAIN"))
 
 Configuration is combination of default settings module and settings module
 in `application repo <https://github.com/superdesk/superdesk/blob/master/server/settings.py>`_.
@@ -32,6 +32,22 @@ Default: ``'Superdesk'``
 
 Default: ``'http://localhost:9000'``
 
+``PREFERRED_URL_SCHEME``
+^^^^^^^^^^^^^^^^^^^^^^^^
+
+Default: the scheme from the final ``SERVER_URL``, after application settings
+and configuration overrides are loaded. ``SERVER_URL`` initially comes from
+``SUPERDESK_URL`` (``http://localhost:5000/api`` by default).
+
+Controls the scheme used for generated download links, including export ZIP
+downloads, even when the API receives HTTP requests behind a TLS-terminating
+proxy. Set the ``PREFERRED_URL_SCHEME`` environment variable or application
+setting explicitly to override this default. HTTPS deployments should configure
+an HTTPS ``SERVER_URL`` or explicitly set ``PREFERRED_URL_SCHEME=https``.
+Setting ``PREFERRED_URL_SCHEME`` to ``None`` in application settings preserves
+the request scheme. Outside the application factory, a missing setting also
+preserves the request scheme.
+
 ``DEFAULT_TIMEZONE``
 ^^^^^^^^^^^^^^^^^^^^
 
@@ -50,6 +66,17 @@ This is used for all ftp operations. Increase if you get ftp timeout errors.
 
 ``INSTALLED_APPS``
 ^^^^^^^^^^^^^^^^^^
+
+Default: ``[]``
+
+You can install additional modules by adding their names here.
+
+.. _settings.modules:
+
+``MODULES``
+^^^^^^^^^^^
+
+.. versionadded:: 3.0.0
 
 Default: ``[]``
 
@@ -108,6 +135,9 @@ Default: ``9999``
 
 Default: ``'Superdesk'``
 
+For uploaded media without an ingest provider, this default is used only when
+the source field is absent. A supplied source value is preserved.
+
 .. versionchanged:: 1.8
     Change default value to ``'Superdesk'``.
 
@@ -159,12 +189,19 @@ Default: ``10``
 
 Max retries attemps when transmitting an item.
 
-``TRANSMIT_RETRY_ATTEMPT_DELAY_MINUTES``
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+``TRANSMIT_RETRY_INITIAL_DELAY_MINUTES``
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Default: ``3``
+Default: ``1``
 
-Delay between retry attempts.
+Initial delay before retry attempts. Subsequent retries use exponential backoff.
+
+``TRANSMIT_RETRY_MAX_DELAY_MINUTES``
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Default: ``120``
+
+Maximum delay between retry attempts when exponential backoff is applied.
 
 ``MAX_TRANSMIT_QUERY_LIMIT``
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -276,6 +313,42 @@ Default: ``None``
 
 If not set it will be the number of CPUs available.
 
+``CELERY_USE_ASYNC_WORKER``
+^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Default: ``False``
+
+If enabled, will use the newer Celery async worker thread.
+
+``CELERY_ASYNC_PREFETCH_MULTIPLIER``
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Default: ``10``
+
+If async workers are enabled, this will be used for the ``CELERY_WORKER_PREFETCH_MULTIPLIER`` config
+
+``CELERY_ASYNC_THREAD_MAX_TASKS``
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Default: ``100``
+
+The maximum number of active tasks in the async thread. If more tasks are added, task submission
+to the thread is paused (at the client level).
+
+``CELERY_ASYNC_THREAD_RESTART_TASKS``
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Default: ``20``
+
+The maximum number of active tasks in the async thread, before task submission is resumed.
+
+``CELERY_ASYNC_THREAD_BLOCK_SLEEP``
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Default: ``1``
+
+The number of seconds to pause between checking the number of active tasks, once max tasks has been reached.
+
 ``HIGH_PRIORITY_QUEUE_ENABLED``
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -289,15 +362,100 @@ This should be only enabled when you have dedicated worker running::
 
     $ celery -A worker worker -Q publish_priority
 
+
+.. _settings.ws:
+
+Websocket Server Settings
+-------------------------
+
+``WS_HOST``
+^^^^^^^^^^^
+
+Default: ``'0.0.0.0'``
+
+``WS_PORT``
+^^^^^^^^^^^
+
+Default: ``5100``
+
+``WS_REDIS_CONNECT_TIMEOUT``
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Default: ``2``
+
+``WS_REDIS_TIMEOUT``
+^^^^^^^^^^^^^^^^^^^^
+
+Default: ``10``
+
+``WS_REDIS_KEEPALIVE_IDLE``
+^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Default: ``30``
+
+``WS_REDIS_KEEPALIVE_INTERVAL``
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Default: ``10``
+
+``WS_REDIS_KEEPALIVE_COUNT``
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Default: ``3``
+
+``WS_DEBUG``
+^^^^^^^^^^^^
+
+Default: ``False``
+
 .. _settings.monitoring:
 
 Monitoring settings
 -------------------
 
+Logging
+^^^^^^^
+
+Superdesk, Production API, and Content API load the Python logging configuration
+from the YAML file specified by ``LOG_CONFIG_FILE`` (default:
+``logging_config.yml``). Without a custom configuration, basic application logs
+go to stderr.
+
+All three APIs support the ``GRAYLOG_HOST``, ``GRAYLOG_PORT`` (default: ``12201``),
+``GRAYLOG_FACILITY`` (default: ``superdesk``), and ``GRAYLOG_LEVEL`` (default:
+``INFO``) environment variables. Setting ``GRAYLOG_HOST`` adds a GELF UDP handler
+after the logging configuration is loaded.
+
+Unhandled exceptions and handled server errors (HTTP 5xx) are logged with
+tracebacks. Handled client errors are not generally logged automatically.
+Hypercorn's error log defaults to stderr; access logging is separate and can be
+enabled with ``--access-logfile -`` to write request records to stdout.
+
 ``SENTRY_DSN``
 ^^^^^^^^^^^^^^
 
 Default: ``None``
+
+Set the ``SENTRY_DSN`` environment variable to enable Sentry error reporting
+for Superdesk, Production API, and Content API. Without a DSN, Sentry remains
+disabled.
+
+``SENTRY_TRACES_SAMPLE_RATE``
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Default: ``None``
+
+Set the environment variable to a number between ``0.0`` and ``1.0`` to enable
+transaction tracing at that sampling rate.
+
+``SENTRY_PROFILES_SAMPLE_RATE``
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Default: ``None``
+
+Set the environment variable to a number between ``0.0`` and ``1.0`` to profile
+that fraction of sampled transactions. Profiling requires tracing to be enabled.
+Both sampling settings apply to Superdesk, Production API, and Content API.
 
 .. _settings.ldap:
 
@@ -392,6 +550,14 @@ Default: ``'us-east-1'``
 
 Default: ``''``
 
+``AMAZON_MEDIA_ID_TIME_PREFIX``
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Default: ``'hourly'``
+
+Controls the auto-generated prefix folder for Amazon media IDs.
+Supported values are ``'hourly'`` (``YYYYMMDDHH/``), ``'daily'`` (``YYYYMMDD/``), and ``'none'``.
+
 ``AMAZON_S3_SUBFOLDER``
 ^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -434,8 +600,10 @@ The number of days an activation token is valid, env ``ACTIVATE_TTL``.
 ^^^^^^^^^^^^^^
 
 .. versionadded:: 1.5
+.. versionchanged:: 2.4
+    Now required as ``flask.session`` will be used for some authentication
 
-Default: ``''``
+Default: Hardcoded value, which should not be used in production!
 
 This value should be set to a unique, unpredictable value. It is used for auth token signing.
 
@@ -478,6 +646,43 @@ Default: ``''``
 ^^^^^^^^^^^^^^^^^^^^^^^
 
 Default: ``'superdesk@localhost'``
+
+Can be overridden with the ``MAIL_DEFAULT_SENDER`` environment variable.
+
+``MAIL_USE_CELERY``
+^^^^^^^^^^^^^^^^^^^
+
+Default: ``None``
+
+* ``True``: Send all emails using celery tasks
+* ``False``: Send all emails in current asyncio event loop
+* ``None``: Send email using celery, if inside Quart context, otherwise sends in current asyncio event loop
+
+``EMAIL_DEFAULT_SENDER_NAME``
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Default: ``None``
+
+Optional default email sender name.
+
+Can be overridden with the ``EMAIL_DEFAULT_SENDER_NAME`` environment variable.
+
+``EMAIL_SENDER_NAME_LANGUAGE_MAP``
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Default: ``{}``
+
+Optional language to Email Sender map
+When sending an email, the system will attempt to use the sender from this map
+based on the language from the user profile, falling back to ``EMAIL_DEFAULT_SENDER_NAME`` if not found
+
+Example::
+
+    EMAIL_DEFAULT_SENDER_NAME = "Superdesk"
+    EMAIL_SENDER_NAME_LANGUAGE_MAP = {
+        "en": "Superdesk",
+        "de": "Super Schreibtisch",
+    }
 
 ``ADMINS``
 ^^^^^^^^^^
@@ -742,3 +947,137 @@ Video server API url.
 Default: ``False``
 
 Enable video server.
+
+
+.. _settings.publishing:
+
+Publish System Config
+---------------------
+
+``PUBLISH_EXCHANGE_FACTORY``
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Default: ``"superdesk.publish_async.exchanges:DefaultPublishExchangeFactory"``
+
+Module path to use for the PublishExchangeFactory.
+
+``PUBLISH_MODULES``
+^^^^^^^^^^^^^^^^^^^
+
+List of modules to load into the publishing system. In each module it looks for a ``publish_components`` variable,
+which provides a list of classes, which are then registered with the PublishExchangeFactory.
+
+Default::
+
+    [
+        "superdesk.publish_async.exchanges",
+        "superdesk.publish_async.filters",
+        "superdesk.publish_async.formatters",
+        "superdesk.publish_async.routers",
+        "superdesk.publish_async.consumers",
+    ]
+
+``PUBLISH_CHANNELS``
+^^^^^^^^^^^^^^^^^^^^
+
+When an item is sent to the PublishExchangeFactory for publishing, the factory determines which
+PublishExchange to use, and which associated PublishExchangeFilter, PublishExchangeFormatter and PublishExchangeRouter
+to use.
+
+The factory will iterate over the entries in the ``PUBLISH_CHANNELS`` config, matching the PublishRequest to the
+channel config, and use that to construct an instance of PublishExchange.
+
+.. autoclass:: superdesk.default_settings.PublishChannelConfig
+    :members:
+
+.. autoclass:: superdesk.default_settings.ExchangeConfig
+    :members:
+
+Default Channel::
+
+    ExchangeConfig(
+        exchange="default",
+        filter="default",
+        formatter="default",
+        router="celery",
+        polling=True,
+    )
+
+DefaultClasses:
+
+* exchange: :class:`superdesk.publish_async.exchanges.BasicPublishExchange`
+* filter: :class:`superdesk.publish_async.filters.BasePublishExchangeFilter`
+* formatter: :class:`superdesk.publish_async.formatters.BasePublishExchangeFormatter`
+* router: :class:`superdesk.publish_async.routers.CeleryPublishRouter`
+
+
+Default::
+
+    [{
+        "operations": ["resend"],
+        "config": ExchangeConfig(
+            filter="resend",
+        ),
+    },
+    {
+        "operations": ["correct"],
+        "config": ExchangeConfig(
+            exchange="content",
+            filter="content:corrected",
+        ),
+    },
+    {
+        "operations": ["kill", "takedown"],
+        "config": ExchangeConfig(
+            exchange="content",
+            filter="content:content:killed",
+        ),
+    },
+    {
+        # If the request is coming from the Web API and has no associations
+        # then we can handle this publish request via asyncio (aka instant publishing)
+        "item_types": ["text", "preformatted"],
+        "sender_types": ["api"],
+        "filter": lambda item: not len(item.get("associations") or {}),
+        "config": ExchangeConfig(
+            exchange="content",
+            filter="content",
+            router="asyncio",
+        ),
+    },
+    {
+        # If the request is coming from the Web API and has no associations
+        # then we can handle this publish request via asyncio (aka instant publishing)
+        "item_types": ["text", "preformatted"],
+        "config": ExchangeConfig(
+            exchange="content",
+            filter="content",
+        ),
+    },
+    {
+        "item_types": ["composite"],
+        "config": ExchangeConfig(
+            exchange="content",
+        ),
+    },
+    {
+        "item_types": ["audio", "video", "picture", "graphic"],
+        "config": ExchangeConfig(
+            exchange="content",
+            router="celery",
+            polling=True,
+        ),
+    },
+    {
+        "sender_types": ["api"],
+        "config": ExchangeConfig(
+            router="asyncio",
+        ),
+    },
+    {
+        "sender_types": ["ingest_rule"],
+        "config": ExchangeConfig(
+            router="celery",
+            polling=True,
+        ),
+    }]

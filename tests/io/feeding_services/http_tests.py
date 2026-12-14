@@ -11,13 +11,15 @@
 
 import requests
 from datetime import timedelta
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock
+import re
 
-import superdesk
 from superdesk.utc import utcnow
 from superdesk.io.registry import register_feeding_service
 from superdesk.io.feeding_services.http_service import HTTPFeedingService
-from superdesk.tests import TestCase
+
+from superdesk.tests import TestCase, utils as test_utils
+from superdesk.tests.http_mocks import mock_http, CallbackResult
 from superdesk.errors import IngestApiError
 
 
@@ -58,25 +60,25 @@ class ErrorResponseSession(MagicMock):
 
 
 class GetTokenTestCase(TestCase):
-    def test_get_null_token(self):
+    async def test_get_null_token(self):
         provider = {}
-        self.assertEquals("", TestFeedingService()._get_auth_token(provider))
+        self.assertEqual("", await TestFeedingService()._get_auth_token(provider))
 
-    def test_get_existing_token(self):
+    async def test_get_existing_token(self):
         provider = setup_provider("abc", 10)
-        self.assertEquals("abc", TestFeedingService()._get_auth_token(provider))
+        self.assertEqual("abc", await TestFeedingService()._get_auth_token(provider))
 
-    def test_get_expired_token(self):
+    async def test_get_expired_token(self):
         """Expired is better than none.."""
         provider = setup_provider("abc", 24)
-        self.assertEquals("", TestFeedingService()._get_auth_token(provider))
+        self.assertEqual("", await TestFeedingService()._get_auth_token(provider))
 
-    def test_fetch_token(self):
+    async def test_fetch_token(self):
         # TODO: need some rewriting
         # this test is not working anymore
         # try to fill os.environ['REUTERS_USERNAME']
         provider = setup_provider("abc", 24)
-        superdesk.get_resource_service("ingest_providers").post([provider])
+        await test_utils.post_items("ingest_providers", [provider])
         self.assertTrue(provider.get("_id"))
         provider["config"] = {}
         provider["config"]["username"] = ""
@@ -86,18 +88,19 @@ class GetTokenTestCase(TestCase):
         # Tests shouldn't depends on some external settings
         # this block should be run always or must be removed %)
         if provider["config"]["username"]:
-            token = TestFeedingService()._generate_auth_token(provider, update=True)
+            token = await TestFeedingService()._generate_auth_token(provider, update=True)
             self.assertNotEquals("", token)
-            self.assertEquals(token, provider["tokens"]["auth_token"])
+            self.assertEqual(token, provider["tokens"]["auth_token"])
 
-            dbprovider = superdesk.get_resource_service("ingest_providers").find_one(name="test http", req=None)
-            self.assertEquals(token, dbprovider["tokens"]["auth_token"])
+            dbprovider = await test_utils.find_one("ingest_providers", name="test http")
+            self.assertEqual(token, dbprovider["tokens"]["auth_token"])
 
-    def test_generate_auth_token_raise_on_error(self):
+    async def test_generate_auth_token_raise_on_error(self):
         provider = setup_provider("abc", 24)
         provider["config"] = {"auth_url": "http://example.com"}
-        with patch("requests.Session", new=ErrorResponseSession):
-            service = TestFeedingService()
-            with self.assertRaises(IngestApiError) as cm:
-                service._generate_auth_token(provider)
-            self.assertEqual(cm.exception.code, 4007)
+
+        mock_http(self).get(re.compile(r".*"), status=401, reason="invalid credentials")
+        service = TestFeedingService()
+        with self.assertRaises(IngestApiError) as cm:
+            await service._generate_auth_token(provider)
+        self.assertEqual(cm.exception.code, 4007)

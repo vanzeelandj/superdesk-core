@@ -100,6 +100,34 @@ Feature: Desks
         """
         And we get desk members count as 1
 
+    @auth
+    Scenario: Desk content expiry cannot exceed 99999 days
+        Given empty "desks"
+        When we post to "/desks"
+        """
+        {"name": "Sports Desk", "content_expiry": 144000000}
+        """
+        Then we get error 400
+        """
+        {"_issues": {"content_expiry": "max value is 143999999"}}
+        """
+        When we post to "/desks"
+        """
+        {"name": "Sports Desk", "content_expiry": 143999999}
+        """
+        Then we get new resource
+        """
+        {"name": "Sports Desk", "content_expiry": 143999999}
+        """
+        When we patch "/desks/#desks._id#"
+        """
+        {"content_expiry": 14399999998560}
+        """
+        Then we get error 400
+        """
+        {"_issues": {"content_expiry": "max value is 143999999"}}
+        """
+
 	@auth
     @notification
 	Scenario: Delete desk
@@ -385,33 +413,6 @@ Feature: Desks
         """
 
     @auth
-    Scenario: When creating/updating item add desk metadata
-        Given "desks"
-        """
-        [{"desk_metadata": {"anpa_category": [{"qcode": "sport"}], "headline": "sports", "slugline": "sp"}}]
-        """
-        And "archive"
-        """
-        [{"_id": "item1", "headline": "test", "type": "text"}]
-        """
-        When we patch "/archive/item1"
-        """
-        {"task": {"desk": "#desks._id#"}, "slugline": "foo"}
-        """
-        Then we get updated response
-        """
-        {"anpa_category": [{"qcode": "sport"}], "slugline": "foo", "headline": "test"}
-        """
-        When we post to "/archive"
-        """
-        {"slugline": "x", "task": {"desk": "#desks._id#"}}
-        """
-        Then we get new resource
-        """
-        {"slugline": "x", "headline": "sports", "anpa_category": [{"qcode": "sport"}]}
-        """
-
-    @auth
     @notification
     Scenario: Retrieve number of items with desk stages overview
         Given we have "desks" with "SPORTS_DESK_ID" and success
@@ -551,26 +552,26 @@ Feature: Desks
         Given "assignments"
          """
          [
-         {"_id":"1", "assigned_to":{"desk":"#SPORTS_DESK_ID#", "state":"assigned"}, "type":"assignment",
-          "planning" : { "genre":[], "slugline":"test 1", "g2_content_type":"text" }},
-         {"_id":"2", "assigned_to":{"desk":"#SPORTS_DESK_ID#", "state":"assigned"}, "type":"assignment",
-          "planning" : { "genre":[], "slugline":"test 2", "g2_content_type":"text" }},
-         {"_id":"3", "assigned_to":{"desk":"#SPORTS_DESK_ID#", "state":"in_progress"}, "type":"assignment",
-          "planning" : { "genre":[], "slugline":"test 3", "g2_content_type":"text" }},
-         {"_id":"4", "assigned_to":{"desk":"#SPORTS_DESK_ID#", "state":"in_progress"}, "type":"assignment",
-          "planning" : { "genre":[], "slugline":"test 4", "g2_content_type":"text" }},
-         {"_id":"5", "assigned_to":{"desk":"#SPORTS_DESK_ID#", "state":"in_progress"}, "type":"assignment",
-          "planning" : { "genre":[], "slugline":"test 5", "g2_content_type":"text" }},
-         {"_id":"6", "assigned_to":{"desk":"#SPORTS_DESK_ID#", "state":"in_progress"}, "type":"assignment",
-          "planning" : { "genre":[], "slugline":"test 6", "g2_content_type":"text" }},
-         {"_id":"7", "assigned_to":{"desk":"#SPORTS_DESK_ID#", "state":"completed"}, "type":"assignment",
-          "planning" : { "genre":[], "slugline":"test 7", "g2_content_type":"text" }},
-         {"_id":"8", "assigned_to":{"desk":"#POLITICS_DESK_ID#", "state":"in_progress"}, "type":"assignment",
-          "planning" : { "genre":[], "slugline":"test 8", "g2_content_type":"text" }},
-         {"_id":"9", "assigned_to":{"desk":"#POLITICS_DESK_ID#", "state":"completed"}, "type":"assignment",
-          "planning" : { "genre":[], "slugline":"test 9", "g2_content_type":"text" }},
-         {"_id":"10", "assigned_to":{"desk":"#POLITICS_DESK_ID#", "state":"completed"}, "type":"assignment",
-          "planning" : { "genre":[], "slugline":"test 10", "g2_content_type":"text" }}
+         {"_id":"2824f90924fc1d7cdfb8e7a0", "assigned_to":{"desk":"#SPORTS_DESK_ID#", "state":"assigned"}, "type":"assignment",
+          "planning" : { "genre":[], "slugline":"test 1", "g2_content_type":"text"}, "planning_item": "plan1"},
+         {"_id":"2824f90924fc1d7cdfb8e7a1", "assigned_to":{"desk":"#SPORTS_DESK_ID#", "state":"assigned"}, "type":"assignment",
+          "planning" : { "genre":[], "slugline":"test 2", "g2_content_type":"text"}, "planning_item": "plan1"},
+         {"_id":"2824f90924fc1d7cdfb8e7a2", "assigned_to":{"desk":"#SPORTS_DESK_ID#", "state":"in_progress"}, "type":"assignment",
+          "planning" : { "genre":[], "slugline":"test 3", "g2_content_type":"text"}, "planning_item": "plan1"},
+         {"_id":"2824f90924fc1d7cdfb8e7a3", "assigned_to":{"desk":"#SPORTS_DESK_ID#", "state":"in_progress"}, "type":"assignment",
+          "planning" : { "genre":[], "slugline":"test 4", "g2_content_type":"text"}, "planning_item": "plan1"},
+         {"_id":"2824f90924fc1d7cdfb8e7a4", "assigned_to":{"desk":"#SPORTS_DESK_ID#", "state":"in_progress"}, "type":"assignment",
+          "planning" : { "genre":[], "slugline":"test 5", "g2_content_type":"text"}, "planning_item": "plan1"},
+         {"_id":"2824f90924fc1d7cdfb8e7a5", "assigned_to":{"desk":"#SPORTS_DESK_ID#", "state":"in_progress"}, "type":"assignment",
+          "planning" : { "genre":[], "slugline":"test 6", "g2_content_type":"text"}, "planning_item": "plan1"},
+         {"_id":"2824f90924fc1d7cdfb8e7a6", "assigned_to":{"desk":"#SPORTS_DESK_ID#", "state":"completed"}, "type":"assignment",
+          "planning" : { "genre":[], "slugline":"test 7", "g2_content_type":"text"}, "planning_item": "plan1"},
+         {"_id":"2824f90924fc1d7cdfb8e7a7", "assigned_to":{"desk":"#POLITICS_DESK_ID#", "state":"in_progress"}, "type":"assignment",
+          "planning" : { "genre":[], "slugline":"test 8", "g2_content_type":"text"}, "planning_item": "plan1"},
+         {"_id":"2824f90924fc1d7cdfb8e7a8", "assigned_to":{"desk":"#POLITICS_DESK_ID#", "state":"completed"}, "type":"assignment",
+          "planning" : { "genre":[], "slugline":"test 9", "g2_content_type":"text"}, "planning_item": "plan1"},
+         {"_id":"2824f90924fc1d7cdfb8e7a9", "assigned_to":{"desk":"#POLITICS_DESK_ID#", "state":"completed"}, "type":"assignment",
+          "planning" : { "genre":[], "slugline":"test 10", "g2_content_type":"text"}, "planning_item": "plan1"}
          ]
          """
         When we get "/desks/#SPORTS_DESK_ID#/overview/assignments"
@@ -579,16 +580,22 @@ Feature: Desks
             {
                 "_items": [
                     {
-                        "state": "assigned",
-                        "count": 2
-                    },
-                    {
-                        "state": "in_progress",
-                        "count": 4
-                    },
-                    {
-                        "state": "completed",
-                        "count": 1
+                        "desk": "#SPORTS_DESK_ID#",
+                        "count": 7,
+                        "sub": [
+                            {
+                                "key": "assigned",
+                                "count": 2
+                            },
+                            {
+                                "key": "in_progress",
+                                "count": 4
+                            },
+                            {
+                                "key": "completed",
+                                "count": 1
+                            }
+                        ]
                     }
                 ]
             }
@@ -599,16 +606,36 @@ Feature: Desks
             {
                 "_items": [
                     {
-                        "state": "assigned",
-                        "count": 2
+                        "desk": "#SPORTS_DESK_ID#",
+                        "count": 7,
+                        "sub": [
+                            {
+                                "key": "assigned",
+                                "count": 2
+                            },
+                            {
+                                "key": "in_progress",
+                                "count": 4
+                            },
+                            {
+                                "key": "completed",
+                                "count": 1
+                            }
+                        ]
                     },
                     {
-                        "state": "in_progress",
-                        "count": 5
-                    },
-                    {
-                        "state": "completed",
-                        "count": 3
+                        "desk": "#POLITICS_DESK_ID#",
+                        "count": 3,
+                        "sub": [
+                            {
+                                "key": "completed",
+                                "count": 2
+                            },
+                            {
+                                "key": "in_progress",
+                                "count": 1
+                            }
+                        ]
                     }
                 ]
             }
@@ -789,4 +816,25 @@ Feature: Desks
             "template_desks": ["#desks._id#"]
         }
         """
-        
+
+    @auth
+    Scenario: Desk members resource
+        Given "users"
+        """
+        [
+            {"username": "foo", "email": "foo@example.com", "display_name": "foo"},
+            {"username": "bar", "email": "bar@example.com", "display_name": "bar"}
+        ]
+        """
+        And "desks"
+        """
+        [
+            {"name": "Finance", "members": []},
+            {"name": "Sports", "members": [{"user": "#users._id#"}]}
+        ]
+        """
+        When we get "/desks/#desks._id#/users"
+        Then we get list with 1 items
+        """
+        {"_items": [{"username": "bar", "display_name": "bar"}]}
+        """

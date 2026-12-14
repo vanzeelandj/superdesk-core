@@ -1,22 +1,28 @@
-flake8
-flake8-docstrings
-flake8-bugbear==19.8.0
-nose
-nose-exclude
-pep8
-pyflakes
-pydocstyle<4.0
+black==23.12.1
+ruff==0.17.6
+flake8==7.5.0
+flake8-bugbear==24.12.12
+flake8-docstrings==1.7.0
+pep8==1.7.1
+pydocstyle==6.3.0
 httmock==1.4.0
-watchdog==0.9.0
 wooper==0.4.4
-requests-mock==1.8.0
-responses
-pytest==5.2.2
-pytest-env==0.6.2
-python3-saml>=1.9,<1.10
-mypy
-typing_extensions>=3.7.4
+requests-mock==1.12.1
+responses==0.26.3
+pytest==9.1.1
+pytest-asyncio==1.5.0
+pytest-env==1.8.8
+pytest-timeout==2.4.0
+python3-saml==1.16.0
+moto[sqs]==5.1.21
+aiomoto[sqs]==0.5.10
+pyexiv2==2.15.5; sys_platform == 'linux'
+snowballstemmer==3.2.1
+pyexiftool==0.5.6
+aioresponses==0.7.9  # TODO check upload.feature with aiohttp 3.14 after update
 
--e git+git://github.com/superdesk/superdesk-planning.git@v2.1.3#egg=superdesk-planning
+-r mypy-requirements.txt
+
 -e .
--e git+git://github.com/superdesk/sams.git@develop#egg=sams_client&subdirectory=src/clients/python/
+-e git+https://github.com/superdesk/superdesk-planning.git@develop#egg=superdesk_planning
+# -e git+https://github.com/superdesk/sams.git@develop#egg=sams_client&subdirectory=src/clients/python/

@@ -6,52 +6,36 @@
 # AUTHORS and LICENSE files distributed with this source code, or
 # at https://www.sourcefabric.org/superdesk/license
 
-import sys
 import logging
-import bcrypt
-from bson import ObjectId
-from bson.errors import InvalidId
-import superdesk
-from superdesk.utils import gen_password
-from superdesk.auth_server.scopes import allowed_scopes
+
+import click
+from pydantic import ValidationError
+
+from superdesk.commands import cli
+
+from superdesk.types import AuthServerClientResource, allowed_auth_server_scopes
+from superdesk.core import json
+from superdesk.core.resources.validators import get_field_errors_from_pydantic_validation_error
 
 
 logger = logging.getLogger(__name__)
 
 
-class AuthServerClientsResource(superdesk.Resource):
-
-    schema = {
-        "name": {
-            "type": "string",
-            "required": True,
-            "unique": True,
-        },
-        "password": {"type": "string", "required": True},
-        "scope": {"type": "list", "allowed": list(allowed_scopes), "required": True},
-    }
-
-
-class AuthServerClientsService(superdesk.Service):
-    """Service to handle authorization server clients"""
-
-
-class CommonClient:
-    """Common method for client commands"""
-
-    def validate_scope(self, scope):
-        """Return list of unique and valid scopes, end command execution else"""
-        scope = set(scope)
-        if not scope.issubset(allowed_scopes):
-            self.parser.error(
-                "invalid scopes: {invalid_scopes}\nvalid scopes are: {allowed_scopes}".format(
-                    invalid_scopes=", ".join(scope - allowed_scopes), allowed_scopes=", ".join(allowed_scopes)
-                )
-            )
-        return list(scope)
-
-
-class RegisterClient(superdesk.Command, CommonClient):
+@cli.command("auth_server:register_client")
+@click.argument("name")
+@click.option("--client-id", "-i", help="ObjectId compatible client id (keep empty to generate one)")
+@click.option("--password", "-p", help="client password (keep empty to generate it)")
+@click.option(
+    "--scope",
+    "-s",
+    multiple=True,
+    default=[],
+    type=click.Choice(allowed_auth_server_scopes),
+    help="scopes allowed (one or more of {allowed_scopes})".format(
+        allowed_scopes=", ".join(allowed_auth_server_scopes)
+    ),
+)
+async def cli_auth_server_register_client(name, client_id, password, scope):
     """Register a client to authentication server
 
     A client name is needed, and an id and password will be generated and displayed once
@@ -67,90 +51,36 @@ class RegisterClient(superdesk.Command, CommonClient):
 
     """
 
-    option_list = [
-        superdesk.Option(
-            "--client-id", "-i", dest="client_id", help="ObjectId compatible client id (keep empty to generate one)"
-        ),
-        superdesk.Option("--password", "-p", nargs="?", const="", help="client password (keep empty to generate it)"),
-        superdesk.Option(
-            "--scope",
-            "-s",
-            action="append",
-            default=[],
-            help="scopes allowed (one or more of {allowed_scopes})".format(allowed_scopes=", ".join(allowed_scopes)),
-        ),
-        # empty string is used to request a password prompt
-        superdesk.Option("name"),
-    ]
-
-    def run(self, client_id, password, scope, name):
-        self.validate_name(name)
-        scope = self.validate_scope(scope)
-
-        if client_id is None:
-            client_id = ObjectId()
-        else:
-            client_id = self.validate_client_id(client_id)
-
-        if not password or not password.strip():
-            password = gen_password()
-
-        client_data = {
-            "_id": client_id,
-            "name": name,
-            "password": bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode(),
-            "scope": list(scope),
+    try:
+        clients = await AuthServerClientResource.get_service().create(
+            [AuthServerClientResource(id=client_id, name=name, password=password, scope=scope)]
+        )
+        client = clients[0]
+        print(f"Client {client.name} has been registered with id '{client.id}' and password {client.password}")
+    except ValidationError as error:
+        errors = {
+            field_name: list(field_errors.values())
+            for field_name, field_errors in get_field_errors_from_pydantic_validation_error(error).items()
         }
 
-        superdesk.get_resource_service("auth_server_clients").post([client_data])
-        print(
-            "Client {name!r} has been registered with id '{client_id}' and password {password!r}".format(
-                name=name, client_id=client_id, password=password
-            )
-        )
-
-    def validate_client_id(self, client_id):
-        """
-        Validate client id string and return client id ObjectId
-        :param client_id: client id
-        :type client_id: str
-        :return: client id
-        :rtype: ObjectId
-        """
-
-        try:
-            client_id = ObjectId(client_id)
-        except InvalidId as e:
-            self.parser.error("the given client id is not valid: {msg}".format(msg=e))
-
-        try:
-            next(superdesk.get_resource_service("auth_server_clients").find({"_id": client_id}))
-        except StopIteration:
-            pass
-        else:
-            self.parser.error("a client with this id already exists!")
-
-        return client_id
-
-    def validate_name(self, name):
-        """
-        Validate name
-        :param name: client name
-        :type name: str
-        """
-
-        if not name.strip():
-            self.parser.error("please enter a valid name")
-
-        try:
-            next(superdesk.get_resource_service("auth_server_clients").find({"name": name}))
-        except StopIteration:
-            pass
-        else:
-            self.parser.error("a client with this name already exists!")
+        raise click.BadParameter("\n" + json.dumps(errors))
 
 
-class UpdateClient(superdesk.Command, CommonClient):
+@cli.command("auth_server:update_client")
+@click.option("--name", "-n", help="change client name")
+@click.option("--password", "-p", help="update password (keep empty to re-generate it)")
+@click.option(
+    "--scope",
+    "-s",
+    multiple=True,
+    default=[],
+    type=click.Choice(allowed_auth_server_scopes),
+    help="scopes allowed (one or more of {allowed_scopes})".format(
+        allowed_scopes=", ".join(allowed_auth_server_scopes)
+    ),
+)
+@click.option("--client-id", "-i", help="ObjectId compatible client id")
+async def cli_auth_server_update_client(client_id, password, scope, name):
     """Update an existing client
 
     You need to specify the client ID to update. Specify the parameters that you want to
@@ -172,61 +102,42 @@ class UpdateClient(superdesk.Command, CommonClient):
 
     """
 
-    option_list = [
-        superdesk.Option("--name", "-n", help="change client name"),
-        # empty string is used to re-generate password
-        superdesk.Option(
-            "--password", "-p", nargs="?", const="", help="update password (keep empty to re-generate it)"
-        ),
-        superdesk.Option(
-            "--scope",
-            "-s",
-            action="append",
-            default=[],
-            help="scopes allowed (one or more of {allowed_scopes})".format(allowed_scopes=", ".join(allowed_scopes)),
-        ),
-        superdesk.Option("client_id"),
-    ]
+    updates: dict = {"password": password}
+    if scope:
+        updates["scope"] = scope
+    if name is not None and name.strip():
+        updates["name"] = name
 
-    def run(self, client_id, password, scope, name):
-        clients_service = superdesk.get_resource_service("auth_server_clients")
-        try:
-            client_id = ObjectId(client_id)
-        except InvalidId as e:
-            self.parser.error("the given client id is not valid: {msg}".format(msg=e))
+    try:
+        service = AuthServerClientResource.get_service()
 
-        try:
-            original_client = next(clients_service.find({"_id": client_id}))
-        except StopIteration:
-            self.parser.error("Can't find any client with id '{client_id}'".format(client_id=client_id))
+        original = await service.find_by_id(client_id)
+        if not original:
+            raise click.BadParameter(f"Can't find any client with id '{client_id}'")
 
-        client_updates = {}
-
-        if name is not None and name.strip():
-            client_updates["name"] = name
-
-        if password is not None:
-            if not password.strip():
-                password = gen_password()
-            client_updates["password"] = (bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode(),)
-
-        if scope:
-            client_updates["scope"] = self.validate_scope(scope)
-
-        clients_service.update(original_client["_id"], client_updates.copy(), original_client)
-
+        updated = await service.update(client_id, updates=updates)
         print("Client successfuly updated with:")
-        for key, value in client_updates.items():
-            if key == "scope":
-                print("    {key}: {value}".format(key=key, value=", ".join(value)))
+        for key, value in updated:
+            if value == getattr(original, key):
                 continue
-            elif key == "password":
-                value = password
+            elif key in {"etag", "updated"}:
+                continue
+            elif key == "scope":
+                print(f"\t{key}: {', '.join(value)}")
 
-            print("    {key}: {value!r}".format(key=key, value=value))
+            print(f"    {key}: {value}")
+    except ValidationError as error:
+        errors = {
+            field_name: list(field_errors.values())
+            for field_name, field_errors in get_field_errors_from_pydantic_validation_error(error).items()
+        }
+
+        raise click.BadParameter("\n" + json.dumps(errors))
 
 
-class UnregisterClient(superdesk.Command):
+@cli.command("auth_server:unregister_client")
+@click.option("--client-id", "-i", help="ObjectId compatible client id")
+async def cli_auth_server_unregister_client(client_id):
     """Remove a previously registered client
     Example:
 
@@ -235,27 +146,18 @@ class UnregisterClient(superdesk.Command):
         $ python manage.py auth_server:unregister_client 0102030405060708090a0b0c
 
     """
+    service = AuthServerClientResource.get_service()
 
-    option_list = [
-        superdesk.Option("client_id"),
-    ]
+    client = await service.find_by_id(client_id)
+    if not client:
+        raise click.BadParameter(f"No client with id '{client_id}'")
 
-    def run(self, client_id):
-        try:
-            client_id = ObjectId(client_id)
-        except InvalidId as e:
-            self.parser.error("the given client id is not valid: {msg}".format(msg=e))
-        clients_service = superdesk.get_resource_service("auth_server_clients")
-        client = clients_service.find_one(req=None, _id=client_id)
-        if client is None:
-            print("No client with id '{client_id}' found".format(client_id=client_id))
-            sys.exit(2)
-
-        clients_service.delete({"_id": client_id})
-        print("Client with id '{client_id}' has been successfuly unregistered".format(client_id=client_id))
+    await service.delete(client)
+    print(f"Client with id '{client_id}' has been successfuly unregistered")
 
 
-class ListClients(superdesk.Command):
+@cli.command("auth_server:list_clients")
+async def cli_auth_server_list_clients():
     """List clients registered with auth server
 
     The client will be listed with their scopes.
@@ -265,28 +167,19 @@ class ListClients(superdesk.Command):
         $ python manage.py auth_server:list_clients
 
     """
-
-    def run(self):
-        clients_service = superdesk.get_resource_service("auth_server_clients")
-        clients_desc = []
-        for client in clients_service.find({}):
-            clients_desc.append(
-                "- client {name!r}: id '{client_id}' with scope(s) {scopes}".format(
-                    name=client["name"],
-                    client_id=client["_id"],
-                    scopes=", ".join(client["scope"]),
-                )
+    clients_desc = []
+    async for client in await AuthServerClientResource.get_service().search({}):
+        clients_desc.append(
+            "- client {name!r}: id '{client_id}' with scope(s) {scopes}".format(
+                name=client.name,
+                client_id=client.id,
+                scopes=", ".join(client.scope),
             )
+        )
 
-        if not clients_desc:
-            print("No client currently registered with auth server")
-        else:
-            print("Following clients are currently registered:\n")
-            print("\n".join(clients_desc))
-            print()
-
-
-superdesk.command("auth_server:register_client", RegisterClient())
-superdesk.command("auth_server:update_client", UpdateClient())
-superdesk.command("auth_server:unregister_client", UnregisterClient())
-superdesk.command("auth_server:list_clients", ListClients())
+    if not clients_desc:
+        print("No client currently registered with auth server")
+    else:
+        print("Following clients are currently registered:\n")
+        print("\n".join(clients_desc))
+        print()

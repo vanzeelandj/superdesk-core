@@ -17,15 +17,18 @@ from typing import Any
 import superdesk
 from superdesk.celery_app import celery
 
+from .common import ARCHIVE  # noqa  - fixes circular imports
+from .resource import ArchiveResource, ArchiveVersionsResource
 from .archive import (
-    ArchiveResource,
+    ArchiveInternalResource,
     ArchiveService,
-    ArchiveVersionsResource,
     ArchiveVersionsService,
     AutoSaveResource,
     ArchiveSaveService,
+    archive_internal_service,
 )
-from .commands import RemoveExpiredContent
+from .commands import RemoveExpiredContent, LOCK_EXPIRY, cli_archive_remove_expired  # noqa
+from .set_expiry import cli_archive_set_expiry  # noqa
 from .ingest import IngestResource, AppIngestService
 from .user_content import UserContentResource, UserContentService
 from .archive_lock import ArchiveLockResource, ArchiveUnlockResource, ArchiveLockService, ArchiveUnlockService
@@ -39,24 +42,23 @@ from apps.item_lock.models.item import ItemModel
 from apps.common.models.io.eve_proxy import EveProxy
 from .archive_rewrite import ArchiveRewriteResource, ArchiveRewriteService
 from .news import NewsResource, NewsService
-from flask_babel import _, lazy_gettext
+from quart_babel import lazy_gettext
 
 logger = logging.getLogger(__name__)
 
 
 def init_app(app) -> None:
-
     endpoint_name = "ingest"
     service: Any = AppIngestService(endpoint_name, backend=superdesk.get_backend())
     IngestResource(endpoint_name, app=app, service=service)
 
-    endpoint_name = "archive_versions"
-    service = ArchiveVersionsService(endpoint_name, backend=superdesk.get_backend())
-    ArchiveVersionsResource(endpoint_name, app=app, service=service)
-
     endpoint_name = "archive"
     service = ArchiveService(endpoint_name, backend=superdesk.get_backend())
     ArchiveResource(endpoint_name, app=app, service=service)
+
+    endpoint_name = "archive_versions"
+    service = ArchiveVersionsService(endpoint_name, backend=superdesk.get_backend())
+    ArchiveVersionsResource(endpoint_name, app=app, service=service)
 
     endpoint_name = "archive_lock"
     service = ArchiveLockService(endpoint_name, backend=superdesk.get_backend())
@@ -97,6 +99,13 @@ def init_app(app) -> None:
     endpoint_name = "news"
     service = NewsService(endpoint_name, backend=superdesk.get_backend())
     NewsResource(endpoint_name, app=app, service=service)
+
+    from .upload_staging import init_app as init_upload_staging
+
+    init_upload_staging(app)
+
+    endpoint_name = "archive_internal"
+    ArchiveInternalResource(endpoint_name, app=app, service=archive_internal_service)
 
     from apps.item_autosave.components.item_autosave import ItemAutosave
     from apps.item_autosave.models.item_autosave import ItemAutosaveModel
@@ -144,6 +153,6 @@ def init_app(app) -> None:
     superdesk.intrinsic_privilege(ArchiveUnlockResource.endpoint_name, method=["POST"])
 
 
-@celery.task(soft_time_limit=3600)
-def content_expiry():
-    RemoveExpiredContent().run()
+@celery.task(soft_time_limit=LOCK_EXPIRY - 300)  # should finish before the lock is gone
+async def content_expiry():
+    await RemoveExpiredContent().run()

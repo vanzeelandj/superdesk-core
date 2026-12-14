@@ -13,22 +13,27 @@ import os
 import ftplib
 import logging
 import tempfile
-from urllib.parse import urlparse
-from datetime import datetime
+import lxml.etree as etree
 
-from flask import current_app as app
+from datetime import datetime
+from urllib.parse import urlparse
+import aiofiles
+import aiofiles.os
+
+from superdesk.core import get_app_config
 from superdesk.io.registry import register_feeding_service
 from superdesk.io.feed_parsers import XMLFeedParser
 from superdesk.utc import utc
-from superdesk.etree import etree
 from superdesk.io.feeding_services import FeedingService
 from superdesk.errors import IngestFtpError
-from superdesk.ftp import ftp_connect
+from superdesk.ftp import ftp_connect, FTPClient, all_ftp_errors
 
 
 logger = logging.getLogger(__name__)
 DEFAULT_SUCCESS_PATH = "_PROCESSED"
 DEFAULT_FAILURE_PATH = "_ERROR"
+
+ALLOWED_EXTENSIONS_CONFIG = "allowed_extension"
 
 
 class EmptyFile(Exception):
@@ -90,7 +95,7 @@ class FTPFeedingService(FeedingService):
             "label": "Move ingested items to",
             "placeholder": "FTP Server Path, keep empty to use default path",
             "required": False,
-            "show_expression": "{move}",
+            "show_expression": "provider.config.move === true",
         },
         {
             "id": "move_path_error",
@@ -98,7 +103,14 @@ class FTPFeedingService(FeedingService):
             "label": "Move *NOT* ingested items (i.e. on error) to",
             "placeholder": "FTP Server Path, keep empty to use default path",
             "required": False,
-            "show_expression": "{move}",
+            "show_expression": "provider.config.move === true",
+        },
+        {
+            "id": ALLOWED_EXTENSIONS_CONFIG,
+            "type": "text",
+            "label": "Allowed file extensions",
+            "placeholder": "json,xml",
+            "required": False,
         },
     ]
 
@@ -120,20 +132,21 @@ class FTPFeedingService(FeedingService):
             "path": url_parts.path.lstrip("/"),
         }
 
-    def _test(self, provider):
+    async def _test(self, provider):
         config = provider.get("config", {})
         try:
-            with ftp_connect(config) as ftp:
-                ftp.mlsd()
+            async with ftp_connect(config, provider=provider) as ftp:
+                list_iterator = ftp.list()
+                try:
+                    await anext(list_iterator)
+                except StopAsyncIteration:
+                    pass
         except IngestFtpError:
             raise
         except Exception as ex:
-            if "500" in str(ex):
-                ftp.nlst()
-            else:
-                raise IngestFtpError.ftpError(ex, provider)
+            raise await IngestFtpError.ftpError(ex, provider).send_notifications()
 
-    def _move(self, ftp, src, dest, file_modify, failed):
+    async def _move(self, ftp: FTPClient, src, dest, file_modify, failed):
         """Move distant file
 
         file won't be moved if it is failed and last modification was made
@@ -159,11 +172,11 @@ class FTPFeedingService(FeedingService):
             )
             return
         try:
-            ftp.rename(src, dest)
-        except ftplib.all_errors as e:
+            await ftp.rename(src, dest)
+        except all_ftp_errors as e:
             logger.warning("Can't move file from {src} to {dest}: {reason}".format(src=src, dest=dest, reason=e))
 
-    def _create_if_missing(self, ftp, path):
+    async def _create_if_missing(self, ftp: FTPClient, path):
         """Check if a dir exists, and create it else
 
         :param ftp: FTP instance to use
@@ -171,25 +184,25 @@ class FTPFeedingService(FeedingService):
         :param src: dir path to check
         :type src: str
         """
-        base_path = ftp.pwd()
+        base_path = await ftp.get_current_directory()
         try:
-            ftp.cwd(path)
-        except ftplib.all_errors:
+            await ftp.change_directory(path)
+        except all_ftp_errors:
             # path probably doesn't exist
             # catching all_errors is a bit overkill,
             # but ftplib doesn't really have precise error
             # for missing directory
             if path.startswith("./"):
-                ftp.cwd("/")
-                ftp.mkd(path)
+                await ftp.change_directory("/")
+                await ftp.make_directory(path)
             elif not path.startswith("/"):
-                ftp.mkd("/" + path)
+                await ftp.make_directory("/" + path)
             else:
-                ftp.mkd(path)
+                await ftp.make_directory(path)
         finally:
-            ftp.cwd(base_path)
+            await ftp.change_directory(base_path)
 
-    def _create_move_folders(self, config, ftp):
+    async def _create_move_folders(self, config, ftp):
         if not config.get("ftp_move_path"):
             logger.debug("missing move_path, default will be used")
         move_path = os.path.join(config.get("path", ""), config.get("ftp_move_path") or DEFAULT_SUCCESS_PATH)
@@ -199,9 +212,9 @@ class FTPFeedingService(FeedingService):
         move_path_error = os.path.join(config.get("path", ""), config.get("move_path_error") or DEFAULT_FAILURE_PATH)
 
         try:
-            self._create_if_missing(ftp, move_path)
-            self._create_if_missing(ftp, move_path_error)
-        except ftplib.all_errors as e:
+            await self._create_if_missing(ftp, move_path)
+            await self._create_if_missing(ftp, move_path_error)
+        except all_ftp_errors as e:
             logger.error("Can't create move directory: {reason}".format(reason=e))
             raise e
 
@@ -212,29 +225,20 @@ class FTPFeedingService(FeedingService):
         _, ext = os.path.splitext(filename)
         return ext.lower() in allowed_ext
 
-    def _is_empty(self, file_path):
+    async def _is_empty(self, file_path):
         """Test if given file path is empty, return True if a file is empty"""
-        return not (os.path.isfile(file_path) and os.path.getsize(file_path) > 0)
+        return not (await aiofiles.os.path.isfile(file_path) and await aiofiles.os.path.getsize(file_path) > 0)
 
-    def _list_files(self, ftp, provider):
+    async def _list_files(self, ftp: FTPClient, provider) -> list[tuple[str, str]]:
         self._timer.start("ftp_list")
         try:
-            return [(filename, facts["modify"]) for filename, facts in ftp.mlsd() if facts.get("type") == "file"]
+            files: list[tuple[str, str]] = []
+            async for path, facts in ftp.list():
+                if facts.get("type") == "file":
+                    files.append((path.name, facts.get("modify")))
+            return files
         except Exception as ex:
-            if "500" in str(ex):
-                file_list = []
-                file_name_list = []
-                date_list = []
-                ftp.dir(file_list.append)
-                self.DATE_FORMAT = "%Y %b %d %H:%M:%S"
-                for line in file_list:
-                    col = line.split()
-                    date_string = "{} ".format(datetime.now().year) + " ".join(col[5:8]) + ":00"
-                    date_list.append(date_string)
-                    file_name_list.append(col[8])
-                return zip(file_name_list, date_list)
-            else:
-                raise IngestFtpError.ftpError(ex, provider)
+            raise await IngestFtpError.ftpError(ex, provider).send_notifications()
         finally:
             self._log_msg("FTP list files. Exec time: {:.4f} secs.".format(self._timer.stop("ftp_list")))
 
@@ -244,41 +248,46 @@ class FTPFeedingService(FeedingService):
         self._log_msg("Sort {} files. Exec time: {:.4f} secs.".format(len(files), self._timer.stop("sort_files")))
         return files
 
-    def _retrieve_and_parse(self, ftp, config, filename, provider, registered_parser):
+    async def _retrieve_and_parse(self, ftp: FTPClient, config, filename, provider, registered_parser):
         self._timer.start("retrieve_parse")
 
         if "dest_path" not in config:
             config["dest_path"] = tempfile.mkdtemp(prefix="superdesk_ingest_")
         local_file_path = os.path.join(config["dest_path"], filename)
 
-        with open(local_file_path, "wb") as f:
+        async with aiofiles.open(local_file_path, "wb") as local_file:
             try:
-                ftp.retrbinary("RETR %s" % filename, f.write)
+                async with ftp.download_stream(filename) as ftp_stream:
+                    async for chunk in ftp_stream.iter_by_block():
+                        await local_file.write(chunk)
+
                 self._log_msg(
                     "Download finished. Exec time: {:.4f} secs. Size: {} bytes. File: {}.".format(
-                        self._timer.split("retrieve_parse"), os.path.getsize(local_file_path), filename
+                        self._timer.split("retrieve_parse"), await aiofiles.os.path.getsize(local_file_path), filename
                     )
                 )
-            except ftplib.all_errors:
+            except all_ftp_errors as err:
                 self._log_msg(
                     "Download failed. Exec time: {:.4f} secs. File: {}.".format(
                         self._timer.stop("retrieve_parse"), filename
                     )
                 )
-                os.remove(local_file_path)
-                raise Exception("Exception retrieving file from FTP server ({filename})".format(filename=filename))
+                await aiofiles.os.remove(local_file_path)
+                raise Exception(
+                    "Exception retrieving file from FTP server ({filename})".format(filename=filename)
+                ) from err
 
-        if self._is_empty(local_file_path):
+        if await self._is_empty(local_file_path):
             logger.info("ignoring empty file {filename}".format(filename=filename))
             raise EmptyFile(local_file_path)
 
         if isinstance(registered_parser, XMLFeedParser):
             xml = etree.parse(local_file_path).getroot()
-            parser = self.get_feed_parser(provider, xml)
-            parsed = parser.parse(xml, provider)
+            parser = await self.get_feed_parser(provider, xml)
+            parsed = await parser.parse(xml, provider)
         else:
-            parser = self.get_feed_parser(provider, local_file_path)
-            parsed = parser.parse(local_file_path, provider)
+            parser = await self.get_feed_parser(provider, local_file_path)
+            parsed = await parser.parse(local_file_path, provider)
 
         self._log_msg(
             "Parsing finished. Exec time: {:.4f} secs. File: {}.".format(self._timer.stop("retrieve_parse"), filename)
@@ -286,25 +295,28 @@ class FTPFeedingService(FeedingService):
 
         return [parsed] if isinstance(parsed, dict) else parsed
 
-    def _update(self, provider, update):
+    async def _update(self, provider, update):
         config = provider.get("config", {})
         do_move = config.get("move", False)
         last_processed_file_modify = provider.get("private", {}).get("last_processed_file_modify")
-        limit = app.config.get("FTP_INGEST_FILES_LIST_LIMIT", 100)
-        registered_parser = self.get_feed_parser(provider)
+        limit = get_app_config("FTP_INGEST_FILES_LIST_LIMIT", 100)
+        registered_parser = await self.get_feed_parser(provider)
         allowed_ext = getattr(registered_parser, "ALLOWED_EXT", self.ALLOWED_EXT_DEFAULT)
+        if config.get(ALLOWED_EXTENSIONS_CONFIG):
+            allowed_ext = set(map(_format_extension, config.get(ALLOWED_EXTENSIONS_CONFIG).split(",")))
 
         try:
             self._timer.start("ftp_connect")
-            with ftp_connect(config) as ftp:
+            async with ftp_connect(config, provider=provider) as ftp:
+                ftp.encoding = "UTF-8"
                 self._log_msg(
                     "Connected to FTP server. Exec time: {:.4f} secs.".format(self._timer.stop("ftp_connect"))
                 )
                 files_to_process = []
-                files = self._sort_files(self._list_files(ftp, provider))
+                files = self._sort_files(await self._list_files(ftp, provider))
 
                 if do_move:
-                    move_path, move_path_error = self._create_move_folders(config, ftp)
+                    move_path, move_path_error = await self._create_move_folders(config, ftp)
 
                 self._timer.start("files_to_process")
 
@@ -315,7 +327,11 @@ class FTPFeedingService(FeedingService):
                         continue
 
                     # filter by modify datetime
-                    file_modify = datetime.strptime(modify, self.DATE_FORMAT).replace(tzinfo=utc)
+                    file_modify = (
+                        modify
+                        if isinstance(modify, datetime)
+                        else datetime.strptime(modify, self.DATE_FORMAT).replace(tzinfo=utc)
+                    )
                     if last_processed_file_modify:
                         # ignore limit and add files for processing
                         if last_processed_file_modify == file_modify:
@@ -345,28 +361,35 @@ class FTPFeedingService(FeedingService):
                 for filename, file_modify in files_to_process:
                     try:
                         update["private"] = {"last_processed_file_modify": file_modify}
-                        failed = yield self._retrieve_and_parse(ftp, config, filename, provider, registered_parser)
+                        failed = yield await self._retrieve_and_parse(
+                            ftp, config, filename, provider, registered_parser
+                        )
 
                         if do_move:
                             move_dest_file_path = os.path.join(move_path if not failed else move_path_error, filename)
-                            self._move(ftp, filename, move_dest_file_path, file_modify, failed=failed)
+                            await self._move(ftp, filename, move_dest_file_path, file_modify, failed=failed)
                     except EmptyFile:
                         continue
-                    except Exception as e:
-                        logger.error("Error while parsing {filename}: {msg}".format(filename=filename, msg=e))
+                    except Exception:
+                        logger.exception("Error while parsing FTP file", extra={"ftp_filename": filename})
 
                         if do_move:
                             move_dest_file_path_error = os.path.join(move_path_error, filename)
-                            self._move(ftp, filename, move_dest_file_path_error, file_modify, failed=True)
+                            await self._move(ftp, filename, move_dest_file_path_error, file_modify, failed=True)
 
                 self._log_msg(
                     "Processing finished. Exec time: {:.4f} secs.".format(self._timer.stop("start_processing"))
                 )
 
-        except IngestFtpError:
-            raise
+        except IngestFtpError as ex:
+            await ex.send_notifications()
+            raise ex
         except Exception as ex:
-            raise IngestFtpError.ftpError(ex, provider)
+            raise await IngestFtpError.ftpError(ex, provider).send_notifications()
 
 
 register_feeding_service(FTPFeedingService)
+
+
+def _format_extension(ext: str) -> str:
+    return ext.strip().lower() if ext.startswith(".") else ".{ext}".format(ext=ext.strip().lower())

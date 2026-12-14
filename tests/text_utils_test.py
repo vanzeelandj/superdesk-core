@@ -1,4 +1,7 @@
 import unittest
+from unittest.mock import patch
+
+from lxml.html import clean
 from superdesk import text_utils
 
 
@@ -136,3 +139,58 @@ class WordCountTestCase(unittest.TestCase):
         )
 
         self.assertEqual(0, text_utils.get_par_count(None))
+
+    def test_sanitize_html_removes_configured_attributes(self):
+        markup = '<p class="foo" style="width:0" title="keep">text</p>'
+
+        self.assertEqual(
+            '<p title="keep">text</p>',
+            text_utils.sanitize_html(markup, remove_attrs=("class", "style")),
+        )
+        self.assertEqual(
+            '<p style="width:0" title="keep">text</p>',
+            text_utils.sanitize_html(markup, remove_attrs=("class",)),
+        )
+
+    def test_sanitize_html_allows_empty_kill_tags(self):
+        with patch("superdesk.text_utils.clean.Cleaner", wraps=clean.Cleaner) as cleaner:
+            text_utils.sanitize_html("<p>text</p>", kill_tags=())
+
+        self.assertEqual((), cleaner.call_args.kwargs["kill_tags"])
+
+    def test_convert_plain_text_to_html(self):
+        test_strings = [
+            ["plain text", "<p>plain text</p>"],
+            ["email me at baz@foobar.com", '<p>email me at <a href="mailto:baz@foobar.com">baz@foobar.com</a></p>'],
+            ["find me on foobar.com", '<p>find me on <a href="https://foobar.com" target="_blank">foobar.com</a></p>'],
+            [
+                "https://www.foobar.com",
+                '<p><a href="https://www.foobar.com" target="_blank">https://www.foobar.com</a></p>',
+            ],
+            [
+                "https://www.foobar.com/test?one=two&three=4",
+                '<p><a href="https://www.foobar.com/test?one=two&three=4" target="_blank">'
+                "https://www.foobar.com/test?one=two&three=4</a></p>",
+            ],
+            ["https://foobar.com", '<p><a href="https://foobar.com" target="_blank">https://foobar.com</a></p>'],
+            ["www.foobar.com", '<p><a href="https://www.foobar.com" target="_blank">www.foobar.com</a></p>'],
+            [
+                """Foo Bar
+
+Foo Bar PTY LTD
+Ph +61 23456789
+Email: baz@foobar.com Website: www.foobar.com""",
+                "<p>Foo Bar</p>"
+                "<p></p>"
+                "<p>Foo Bar PTY LTD</p>"
+                "<p>Ph +61 23456789</p>"
+                '<p>Email: <a href="mailto:baz@foobar.com">baz@foobar.com</a> '
+                'Website: <a href="https://www.foobar.com" target="_blank">www.foobar.com</a></p>',
+            ],
+        ]
+        for tests in test_strings:
+            self.assertEqual(text_utils.plain_text_to_html(tests[0]), tests[1])
+
+        self.assertEqual(
+            text_utils.plain_text_to_html("foo.com"), '<p><a href="https://foo.com" target="_blank">foo.com</a></p>'
+        )

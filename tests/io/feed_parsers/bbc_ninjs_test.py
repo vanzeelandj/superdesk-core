@@ -17,7 +17,8 @@ from superdesk.metadata.utils import generate_guid
 
 
 class BBCNINJSTestCase(TestCase):
-    def setUp(self):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
         dirname = os.path.dirname(os.path.realpath(__file__))
         fixture = os.path.normpath(os.path.join(dirname, "../fixtures", self.filename))
         provider = {"name": "Test"}
@@ -25,11 +26,10 @@ class BBCNINJSTestCase(TestCase):
         with open(fixture, "r") as json_file:
             data = json_file.read()
 
-        self.items = BBCNINJSFeedParser().parse(data, provider)
+        self.items = await BBCNINJSFeedParser().parse(data, provider)
 
 
 class SimpleTestCase(BBCNINJSTestCase):
-
     filename = "bbc-ninjs-text-test.json"
 
     def test_trans_attributes(self):
@@ -42,7 +42,6 @@ class SimpleTestCase(BBCNINJSTestCase):
 
 
 class CompositeTestCase(BBCNINJSTestCase):
-
     filename = "bbc-ninjs-comp-test.json"
 
     def test_parsed_items(self):

@@ -28,7 +28,7 @@ Feature: Subscribers
     When we get "/subscribers"
     Then we get list with 1 items
     """
-    {"_items":[{"name":"News1", "is_targetable": true}]}
+    {"_items":[{"name":"News1", "is_targetable": true, "is_active": false}]}
     """
 
   @auth
@@ -46,7 +46,7 @@ Feature: Subscribers
     """
     {
       "name":"News1","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-      "api_products": ["#products._id#"],
+      "api_products": ["#products._id#"], "is_active": true,
       "codes": "xyz, abc"
     }
     """
@@ -60,7 +60,7 @@ Feature: Subscribers
     """
     {
       "name":"News1","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-      "products": ["#products._id#"],
+      "products": ["#products._id#"], "is_active": true,
       "codes": "xyz, abc"
     }
     """
@@ -102,6 +102,9 @@ Feature: Subscribers
     }
     """
     Then we get OK response
+    """
+    {"destinations": [{"_id": "__any_value__"}]}
+    """
     Then we get notifications
     """
     [{"event": "subscriber:create", "extra": {"_id": ["#subscribers._id#"]}}]
@@ -112,7 +115,7 @@ Feature: Subscribers
     """
     Then we get updated response
     """
-    {"destinations":[{"name":"destination2", "format": "nitf", "delivery_type":"email", "config":{"recipients":"abc@abc.com"}}]}
+    {"destinations":[{"name":"destination2", "format": "nitf", "delivery_type":"email", "config":{"recipients":"abc@abc.com"}, "_id": "__any_value__"}]}
     """
     Then we get notifications
     """
@@ -214,6 +217,7 @@ Feature: Subscribers
       "name":"News1",
       "products": ["#products._id#"],
       "email": "test@test.com",
+      "is_active": true,
       "subscriber_type": "digital","media_type":"media", "sequence_num_settings":{"min" : 1, "max" : 10}
     }
     """
@@ -229,6 +233,7 @@ Feature: Subscribers
     {
       "name":"News1", "subscriber_type": "digital","media_type":"media", "sequence_num_settings":{"min" : 1, "max" : 10},
       "email": "test@test.com",
+      "is_active": true,
       "products": ["#products._id#"],
       "destinations": []
     }
@@ -252,6 +257,7 @@ Feature: Subscribers
     {
       "name":"News1",
       "email": "test@test.com",
+      "is_active": true,
       "subscriber_type": "digital","media_type":"media", "sequence_num_settings":{"min" : 1, "max" : 10},
       "api_products": ["#products._id#"]
     }
@@ -271,6 +277,34 @@ Feature: Subscribers
     """
     Then we get error 400
 
+  @auth
+  Scenario: Updating api-only subscriber with first destination succeeds
+    Given empty "subscribers"
+    When we post to "/products" with success
+    """
+    {
+      "name":"prod-1","codes":"abc,xyz", "product_type": "both"
+    }
+    """
+    And we post to "/subscribers" with success
+    """
+    {
+      "name":"News1",
+      "email": "test@test.com",
+      "is_active": true,
+      "subscriber_type": "digital","media_type":"media", "sequence_num_settings":{"min" : 1, "max" : 10},
+      "api_products": ["#products._id#"]
+    }
+    """
+    When we patch "/subscribers/#subscribers._id#"
+    """
+    {"destinations":[{"name":"destination1", "format": "nitf", "delivery_type":"email", "config":{"recipients":"abc@abc.com"}}]}
+    """
+    Then we get updated response
+    """
+    {"destinations":[{"name":"destination1", "format": "nitf", "delivery_type":"email", "config":{"recipients":"abc@abc.com"}, "_id": "__any_value__"}]}
+    """
+
 
   @auth
   Scenario: Updating a Subscriber with no destinations should fail
@@ -287,7 +321,7 @@ Feature: Subscribers
     """
     {
       "name":"News1","media_type":"media", "subscriber_type": "digital", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-      "products": ["#products._id#"],
+      "products": ["#products._id#"], "is_active": true,
       "destinations":[{"name":"destination1","format": "nitf", "delivery_type":"FTP","config":{"ip":"144.122.244.55","password":"xyz"}}]
     }
     """
@@ -326,8 +360,8 @@ Feature: Subscribers
     """
     {"_issues": {"destinations": {"0": {
                                         "name": "empty values not allowed",
-                                        "format": {"required": 1},
-                                        "delivery_type": {"required": 1}}}},
+                                        "format": {"required": "Field is required"},
+                                        "delivery_type": {"required": "Field is required"}}}},
      "_status": "ERR"}
     """
 
@@ -428,12 +462,12 @@ Feature: Subscribers
     Given "products"
       """
       [{
-        "_id":"prod-1", "name":"prod-1","codes":"abc,xyz", "product_type": "both"
+        "name":"prod-1","codes":"abc,xyz", "product_type": "both"
       }]
       """
     Given "subscribers"
     """
-    [{"name": "Foo", "api_products": ["prod-1"]}]
+    [{"name": "Foo", "api_products": ["#products._id#"], "subscriber_type": "wire", "email": "test@test.com"}]
     """
 
     When we post to "subscriber_token"
@@ -444,4 +478,54 @@ Feature: Subscribers
     Then we get new resource
     """
     {"expiry": "__any_value__"}
+    """
+
+  @auth
+  Scenario: Adding destination should not remove secret key
+    When we post to "subscribers"
+    """
+    {
+      "name": "Foo",
+      "email": "admin@localhost",
+      "subscriber_type": "all",
+      "sequence_num_settings": {"min": 1, "max": 2},
+      "destinations": [{"name":"newsroom","format": "ninjs", "delivery_type":"http_push","config":{"secret_token":"foo", "resource_url": "http://example.com"}}]
+    }
+    """
+    Then we get OK response
+
+    When we get "subscribers"
+    Then we get existing resource
+    """
+    {"_items": [{"name": "Foo", "destinations": [{"name":"newsroom","format": "ninjs", "delivery_type":"http_push","config":{"secret_token":"__no_value__"}, "_id": "fde52cce4ea17165a35b6c8c1a13792aad416338"}]}]}
+    """
+    When we get "subscribers/#subscribers._id#"
+    Then we get existing resource
+    """
+    {"name": "Foo", "destinations": [{"name":"newsroom","format": "ninjs", "delivery_type":"http_push","config":{"secret_token":"__no_value__"}, "_id": "fde52cce4ea17165a35b6c8c1a13792aad416338"}]}
+    """
+    And we check "subscribers" db item "#subscribers._id#"
+    """
+    {"name": "Foo", "destinations": [{"name":"newsroom","format": "ninjs", "delivery_type":"http_push","config":{"secret_token":"foo"}, "_id": "fde52cce4ea17165a35b6c8c1a13792aad416338"}]}
+    """
+
+    When we patch "/subscribers/#subscribers._id#"
+    """
+    {"name": "Foo", "is_active": true, "destinations": [{"name":"newsroom","format": "ninjs", "delivery_type":"http_push","config":{"resource_url": "example.com"}, "_id": "fde52cce4ea17165a35b6c8c1a13792aad416338"}]}
+    """
+    Then we get OK response
+
+    When we get "subscribers"
+    Then we get existing resource
+    """
+    {"_items": [{"name": "Foo", "destinations": [{"name":"newsroom","format": "ninjs", "delivery_type":"http_push","config":{"resource_url": "example.com", "secret_token":"__no_value__"}, "_id": "fde52cce4ea17165a35b6c8c1a13792aad416338"}]}]}
+    """
+    When we get "subscribers/#subscribers._id#"
+    Then we get existing resource
+    """
+    {"name": "Foo", "destinations": [{"name":"newsroom","format": "ninjs", "delivery_type":"http_push","config":{"resource_url": "example.com", "secret_token":"__no_value__"}, "_id": "fde52cce4ea17165a35b6c8c1a13792aad416338"}]}
+    """
+    And we check "subscribers" db item "#subscribers._id#"
+    """
+    {"name": "Foo", "destinations": [{"name":"newsroom","format": "ninjs", "delivery_type":"http_push","config":{"resource_url": "example.com", "secret_token":"foo"}, "_id": "fde52cce4ea17165a35b6c8c1a13792aad416338"}]}
     """

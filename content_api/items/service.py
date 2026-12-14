@@ -19,10 +19,10 @@ from superdesk.services import BaseService
 from superdesk.utc import utcnow
 from urllib.parse import urljoin, urlparse, quote
 
-from flask import current_app as app, g
-from flask import request
 from werkzeug.datastructures import MultiDict
 
+from superdesk.core import get_current_app, get_app_config
+from superdesk.flask import request, g
 from content_api.app.settings import ELASTIC_DATE_FORMAT
 from content_api.errors import BadParameterValueError, UnexpectedParameterError
 from content_api.items.resource import ItemsResource
@@ -170,8 +170,11 @@ class ItemsService(BaseService):
         :param dict result: dictionary contaning the list of MongoDB documents
             (the fetched items) and some metadata, e.g. pagination info
         """
+        # we have to audit first while we have the item id
+        get_resource_service("api_audit").audit_items(result["_items"])
+
         for document in result["_items"]:
-            self._process_fetched_object(document)
+            self._process_fetched_object(document, audit=False)
 
         if "_links" in result:  # might not be present if HATEOAS disabled
             url_parts = urlparse(request.url)
@@ -188,52 +191,6 @@ class ItemsService(BaseService):
         """
         get_resource_service("items_versions").on_item_deleted(document)
 
-    def get_expired_items(self, expiry_datetime=None, expiry_days=None, max_results=None, include_children=True):
-        """Get the expired items.
-
-        Returns a generator for the list of expired items, sorting by `_id` and returning `max_results` per iteration.
-
-        :param datetime expiry_datetime: Expiry date/time used to retrieve the list of items, defaults to `utcnow()`
-        :param int expiry_days: Number of days content expires, defaults to `CONTENT_API_EXPIRY_DAYS`
-        :param int max_results: Maximum results to retrieve per iteration, defaults to `MAX_EXPIRY_QUERY_LIMIT`
-        :param boolean include_children: Include only root item if False, otherwise include the entire item chain
-        :return list: expired content_api items
-        """
-
-        if expiry_datetime is None:
-            expiry_datetime = utcnow()
-
-        if expiry_days is None:
-            expiry_days = app.settings["CONTENT_API_EXPIRY_DAYS"]
-
-        if max_results is None:
-            max_results = app.settings["MAX_EXPIRY_QUERY_LIMIT"]
-
-        last_id = None
-        expire_at = date_to_str(expiry_datetime - timedelta(days=expiry_days))
-
-        while True:
-            query = {"$and": [{"_updated": {"$lte": expire_at}}]}
-
-            if last_id is not None:
-                query["$and"].append({"_id": {"$gt": last_id}})
-
-            if not include_children:
-                query["$and"].append({"ancestors": {"$exists": False}})
-
-            req = ParsedRequest()
-            req.sort = "_id"
-            req.where = json.dumps(query)
-            req.max_results = max_results
-
-            items = list(self.get_from_mongo(req=req, lookup=None))
-
-            if not items:
-                break
-
-            last_id = items[-1]["_id"]
-            yield items
-
     def _is_internal_api(self):
         """Check if request is for internal search_capi endpoint or external items endpoint
 
@@ -241,7 +198,7 @@ class ItemsService(BaseService):
         """
         return self.datasource == "items" or self.datasource == "packages"
 
-    def _process_fetched_object(self, document):
+    def _process_fetched_object(self, document, audit=True):
         """Does some processing on the raw document fetched from database.
 
         It sets the item's `uri` field and removes all the fields added by the
@@ -260,10 +217,14 @@ class ItemsService(BaseService):
 
         self._process_item_renditions(document)
         self._process_item_associations(document)
-        get_resource_service("api_audit").audit_item(document, _id)
+
+        if audit:
+            get_resource_service("api_audit").audit_item(document, _id)
 
     def _process_item_renditions(self, item):
         hrefs = {}
+        app = get_current_app()
+
         if item.get("renditions"):
             renditions = {}
             for k, v in item["renditions"].items():
@@ -308,7 +269,7 @@ class ItemsService(BaseService):
             endpoint_name = "items"
 
         resource_url = "{api_url}/{endpoint}/".format(
-            api_url=app.config["CONTENTAPI_URL"], endpoint=app.config["URLS"][endpoint_name]
+            api_url=get_app_config("CONTENTAPI_URL"), endpoint=get_app_config("URLS")[endpoint_name]
         )
 
         return urljoin(resource_url, quote(document.get("_id", document.get("guid"))))
@@ -404,6 +365,9 @@ class ItemsService(BaseService):
         date_filter = self._create_date_range_filter(start_date, end_date)
         if date_filter:
             filters.append(date_filter)
+        self._set_request_filters(req, filters)
+
+    def _set_request_filters(self, req, filters):
         if filters:
             req.args["filter"] = json.dumps({"bool": {"must": filters}})
 
@@ -655,3 +619,50 @@ class ItemsService(BaseService):
     @staticmethod
     def _format_date(date):
         return datetime.strftime(date, ELASTIC_DATE_FORMAT)
+
+
+class InternalItemsService(BaseService):
+    def get_expired_items(self, expiry_datetime=None, expiry_days=None, max_results=None, include_children=True):
+        """Get the expired items.
+
+        Returns a generator for the list of expired items, sorting by `_id` and returning `max_results` per iteration.
+
+        :param datetime expiry_datetime: Expiry date/time used to retrieve the list of items, defaults to `utcnow()`
+        :param int expiry_days: Number of days content expires, defaults to `CONTENT_API_EXPIRY_DAYS`
+        :param int max_results: Maximum results to retrieve per iteration, defaults to `MAX_EXPIRY_QUERY_LIMIT`
+        :param boolean include_children: Include only root item if False, otherwise include the entire item chain
+        :return list: expired content_api items
+        """
+
+        if expiry_datetime is None:
+            expiry_datetime = utcnow()
+
+        if expiry_days is None:
+            expiry_days = get_app_config("CONTENT_API_EXPIRY_DAYS")
+
+        if max_results is None:
+            max_results = get_app_config("CONTENT_API_EXPIRY_QUERY_LIMIT")
+
+        expire_at = date_to_str(expiry_datetime - timedelta(days=expiry_days))
+
+        query = {
+            "bool": {
+                "must": [
+                    {"range": {"_updated": {"lte": expire_at}}},
+                ],
+                "must_not": [
+                    {"exists": {"field": "expiry"}},
+                ],
+            }
+        }
+
+        if not include_children:
+            query["bool"]["must_not"].append({"exists": {"field": "ancestors"}})
+
+        source = {
+            "query": query,
+            "sort": [{"_doc": "asc"}],
+            "size": max_results or 1000,
+        }
+
+        yield list(self.search(source))

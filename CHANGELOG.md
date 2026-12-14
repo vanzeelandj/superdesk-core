@@ -1,6 +1,87 @@
 # Superdesk Server Changelog
 
-## [2.2.0] 2021-05-04
+## [2.4.5] 2022-11-16
+
+## Bug
+
+### [SDESK-6662](https://sofab.atlassian.net/browse/SDESK-6662) PNG image upload fails \(EWTN\)
+
+### [SDESK-6675](https://sofab.atlassian.net/browse/SDESK-6675) Unable to unlock article \(EWTN\)
+
+### [SDESK-6707](https://sofab.atlassian.net/browse/SDESK-6707) fix empty description in ninjs when abstract is present
+
+[Changes](https://github.com/superdesk/superdesk-core/milestone/130?closed=1)
+
+## [2.4.4] 2022-10-19
+
+[Changes](https://github.com/superdesk/superdesk-core/milestone/129?closed=1)
+
+## [2.5.1] 2022-10-17
+
+[Changes](https://github.com/superdesk/superdesk-core/milestone/127?closed=1)
+
+## [2.5.0] 2022-09-29
+
+[Changes](https://github.com/superdesk/superdesk-core/milestone/118?closed=1)
+
+## [2.4.3] 2022-09-20
+
+[Changes](https://github.com/superdesk/superdesk-core/milestone/126?closed=1)
+
+## [2.4.2] 2022-09-13
+
+[Changes](https://github.com/superdesk/superdesk-core/milestone/125?closed=1)
+
+## [2.4.1] 2022-08-01
+
+[Changes](https://github.com/superdesk/superdesk-core/milestone/123?closed=1)
+
+## [2.4.0] 2022-02-23
+
+[Changes](https://github.com/superdesk/superdesk-core/milestone/109?closed=1)
+
+## [2.3.7] 2022-01-27
+
+[Changes](https://github.com/superdesk/superdesk-core/milestone/121?closed=1)
+
+## [2.3.6] 2022-01-21
+
+[Changes](https://github.com/superdesk/superdesk-core/milestone/120?closed=1)
+
+## [2.3.5] 2021-12-21
+
+[Changes](https://github.com/superdesk/superdesk-core/milestone/117?closed=1)
+
+## [2.2.1] 2021-12-08
+
+[Changes](https://github.com/superdesk/superdesk-core/milestone/110?closed=1)
+
+## [2.3.4] 2021-10-13
+
+[Changes](https://github.com/superdesk/superdesk-core/milestone/114?closed=1)
+
+## [2.3.3] 2021-09-14
+
+### Fixed
+
+- Fix slow query used by translate.
+- Fix placeline translation handling.
+
+## [2.3.2] 2021-09-07
+
+### Fixed
+
+- Fix build error when install feedparser library.
+
+## [2.3.1] 2021-08-26
+
+[Changes](https://github.com/superdesk/superdesk-core/milestone/112?closed=1)
+
+## [2.3.0] 2021-07-13
+
+[Changes](https://github.com/superdesk/superdesk-core/milestone/107?closed=1)
+
+## [2.2.0] 2021-05-05
 
 [Changes](https://github.com/superdesk/superdesk-core/milestone/93?closed=1)
 

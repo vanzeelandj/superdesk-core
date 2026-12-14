@@ -28,6 +28,8 @@ class ContactsResource(Resource):
         # flag to indicate that the contact item should not be publicly visible, for example if the item relates to
         # a contact that can not be distributed due to privacy concerns
         "public": {"type": "boolean", "default": False},
+        # global identifier, could be used for external contacts
+        "uri": {"type": "string", "mapping": {"type": "keyword"}},
         "organisation": {
             "type": "string",
             "required": False,

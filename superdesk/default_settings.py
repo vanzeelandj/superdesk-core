@@ -13,23 +13,36 @@
 
 Environment variables names match config name, with some expections documented below.
 """
+from typing import Callable
+from typing_extensions import TypedDict
 import json
 import os
 import pytz
 import tzlocal
 from urllib.parse import urlparse
+import logging
+import socket
 
 from datetime import timedelta, datetime
 from celery.schedules import crontab
 from kombu import Queue, Exchange
-from distutils.util import strtobool as _strtobool
+
+logger = logging.getLogger()
 
 
-def strtobool(value):
-    try:
-        return bool(_strtobool(value))
-    except ValueError:
+def strtobool(value: str | bool | int | None) -> bool:
+    if not value:
         return False
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int):
+        return value > 0
+    if isinstance(value, str):
+        if value.lower() in ("y", "yes", "t", "true", "on", "1"):
+            return True
+        if value.lower() in ("n", "now", "f", "false", "off", "0"):
+            return False
+    raise ValueError(f"Invalid bool value {value!r}")
 
 
 def env(variable, fallback_value=None):
@@ -63,7 +76,7 @@ def celery_queue(name):
 DEFAULT_TIMEZONE = env("DEFAULT_TIMEZONE")
 
 if DEFAULT_TIMEZONE is None:
-    DEFAULT_TIMEZONE = tzlocal.get_localzone().zone
+    DEFAULT_TIMEZONE = tzlocal.get_localzone_name()
 
 if not DEFAULT_TIMEZONE:
     raise ValueError("DEFAULT_TIMEZONE is empty")
@@ -96,7 +109,18 @@ ELASTIC_DEFAULT_SIZE = 10
 #: https://discuss.elastic.co/t/configuring-the-standard-tokenizer/8691/5
 ELASTIC_QUERY_STRING_ANALYZE_WILDCARD = False
 
-PAGINATION_LIMIT = 200
+#: allow to change type of query string query
+#:
+#: .. versionadded:: 2.5
+#:
+ELASTIC_QUERY_STRING_TYPE = "cross_fields"
+
+#: max api items to get with single query
+#:
+#: .. versionchanged:: 2.4.1
+#: .. versionchanged:: 2.10
+#:
+PAGINATION_LIMIT = 1000
 
 MERGE_NESTED_DOCUMENTS = False
 
@@ -104,11 +128,35 @@ MERGE_NESTED_DOCUMENTS = False
 #:
 #: .. versionadded:: 1.33
 #:
-PAGINATION_DEFAULT = PAGINATION_LIMIT
+PAGINATION_DEFAULT = 500
 
 LOG_CONFIG_FILE = env("LOG_CONFIG_FILE", "logging_config.yml")
 LOG_SERVER_ADDRESS = env("LOG_SERVER_ADDRESS", "localhost")
 LOG_SERVER_PORT = int(env("LOG_SERVER_PORT", 5555))
+
+#: Graylog GELF UDP input host - logs are sent to Graylog when set, ``GRAYLOG_HOST`` env
+#:
+#: .. versionadded:: 3.6
+#:
+GRAYLOG_HOST = env("GRAYLOG_HOST")
+
+#: Graylog GELF UDP input port, ``GRAYLOG_PORT`` env
+#:
+#: .. versionadded:: 3.6
+#:
+GRAYLOG_PORT = int(env("GRAYLOG_PORT", 12201))
+
+#: Graylog facility field value, ``GRAYLOG_FACILITY`` env
+#:
+#: .. versionadded:: 3.6
+#:
+GRAYLOG_FACILITY = env("GRAYLOG_FACILITY", "superdesk")
+
+#: Minimal level of log records sent to Graylog, ``GRAYLOG_LEVEL`` env
+#:
+#: .. versionadded:: 3.6
+#:
+GRAYLOG_LEVEL = env("GRAYLOG_LEVEL", "INFO")
 
 SAMS_HOST = env("SAMS_HOST", "localhost")
 SAMS_PORT = env("SAMS_PORT", 5700)
@@ -118,10 +166,17 @@ APPLICATION_NAME = env("APP_NAME", "Superdesk")
 #: public client url - used to create links within emails etc, ``SUPERDESK_CLIENT_URL`` env
 CLIENT_URL = env("SUPERDESK_CLIENT_URL", "http://localhost:9000")
 
+WEBSOCKET_EXCHANGE = "superdesk_notification"
+
 SERVER_URL = env("SUPERDESK_URL", "http://localhost:5000/api")
 server_url = urlparse(SERVER_URL)
 SERVER_DOMAIN = server_url.netloc or "localhost"
 URL_PREFIX = env("URL_PREFIX", server_url.path.lstrip("/")) or ""
+
+#: Used when generating GUIDs or URNs to fill in the domain portion
+#:
+#: .. versionadded: 2.4.6
+URN_DOMAIN = env("URN_DOMAIN", SERVER_DOMAIN)
 
 # map package name => github repo name, to be filled when a custom version of a package is used
 REPO_OVERRIDE = {}
@@ -136,14 +191,39 @@ X_DOMAINS = "*"
 X_MAX_AGE = 24 * 3600
 X_HEADERS = ["Content-Type", "Authorization", "If-Match"]
 
+#: Required for cross-origin cookies for session storage (using ``flask.session``)
+#:
+#: .. versionadded:: 2.4.0
+X_ALLOW_CREDENTIALS = True
+
+#: Don't allow access to the session cookie from the front-end
+#:
+#: .. versionadded:: 2.4.0
+SESSION_COOKIE_HTTPONLY = True
+
+#: Only allow cookies through https if the client is using it
+#:
+#: .. versionadded:: 2.4.0
+SESSION_COOKIE_SECURE = CLIENT_URL.startswith("https")
+
+#: Prevent sending cookies with all external requests
+#: But still allow cross-origin/same-site requests
+#:
+#: .. versionadded:: 2.4.0
+SESSION_COOKIE_SAMESITE = "Lax"
+
 #: mongo db name, only used when mongo_uri is not set
 MONGO_DBNAME = env("MONGO_DBNAME", "superdesk")
 
 #: full mongodb connection uri, overrides ``MONGO_DBNAME`` if set
 MONGO_URI = env("MONGO_URI", "mongodb://localhost/%s" % MONGO_DBNAME)
 
-#: allow all mongo queries
-MONGO_QUERY_BLACKLIST = []
+#: don't allow js mongo queries which can be used to leak sensitive info
+#:
+#: More info in `SDESK-7092<https://sofab.atlassian.net/browse/SDESK-7092>`_.
+MONGO_QUERY_BLACKLIST = ["$where", "$expr"]
+
+MONGO_LOCALE = "en"
 
 #: legal archive switch
 LEGAL_ARCHIVE = env("LEGAL_ARCHIVE", None)
@@ -160,7 +240,7 @@ ARCHIVED_DBNAME = env("ARCHIVED_DBNAME", "archived")
 #: archived mongodb uri
 ARCHIVED_URI = env("ARCHIVED_URI", "mongodb://localhost/%s" % ARCHIVED_DBNAME)
 
-CONTENTAPI_MONGO_DBNAME = "contentapi"
+CONTENTAPI_MONGO_DBNAME = env("CONTENTAPI_MONGO_DBNAME", "contentapi")
 CONTENTAPI_MONGO_URI = env("CONTENTAPI_MONGO_URI", "mongodb://localhost/%s" % CONTENTAPI_MONGO_DBNAME)
 
 #: elastic url
@@ -191,7 +271,7 @@ ELASTICSEARCH_SETTINGS = {
                 },
                 "html_field_analyzer": {
                     "type": "custom",
-                    "filter": ["lowercase"],
+                    "filter": ["lowercase", "asciifolding"],
                     "tokenizer": "standard",
                     "char_filter": ["html_strip_filter"],
                 },
@@ -204,21 +284,27 @@ ELASTICSEARCH_SETTINGS = {
 CONTENTAPI_ELASTICSEARCH_SETTINGS = {
     "settings": {
         "analysis": {
+            "filter": {"remove_hyphen": {"pattern": "[-]", "type": "pattern_replace", "replacement": " "}},
             "char_filter": {"html_strip_filter": {"type": "html_strip"}},
             "analyzer": {
+                "phrase_prefix_analyzer": {
+                    "type": "custom",
+                    "filter": ["remove_hyphen", "lowercase"],
+                    "tokenizer": "keyword",
+                },
                 "html_field_analyzer": {
                     "type": "custom",
                     "filter": ["lowercase"],
                     "tokenizer": "standard",
                     "char_filter": ["html_strip_filter"],
-                }
+                },
             },
         }
     }
 }
 
 # https://www.elastic.co/guide/en/elasticsearch/reference/master/search-request-body.html#request-body-search-track-total-hits # NOQA
-ELASTICSEARCH_TRACK_TOTAL_HITS = True
+ELASTICSEARCH_TRACK_TOTAL_HITS = 10000
 
 #: redis url
 REDIS_URL = env("REDIS_URL", "redis://localhost:6379")
@@ -226,16 +312,85 @@ REDIS_URL = env("REDIS_URL", "redis://localhost:6379")
 #: cache url - superdesk will try to figure out if it's redis or memcached
 CACHE_URL = env("SUPERDESK_CACHE_URL", REDIS_URL)
 
+#: cache type - set explicit cache type if it wouldn't get it right from url
+CACHE_TYPE = env("SUPERDESK_CACHE_TYPE")
+
+#: Cache Redis socket timeout
+#:
+#: .. versionadded:: 3.5
+#:
+CACHE_REDIS_TIMEOUT = float(env("CACHE_REDIS_TIMEOUT", 10))
+
+#: Cache Redis socket connection timeout
+#:
+#: .. versionadded:: 3.5
+#:
+CACHE_REDIS_CONNECT_TIMEOUT = float(env("CACHE_REDIS_CONNECT_TIMEOUT", 2))
+
 #: celery broker
 BROKER_URL = env("CELERY_BROKER_URL", REDIS_URL)
 CELERY_BROKER_URL = BROKER_URL
 
 #: celery task config
 CELERY_TASK_ALWAYS_EAGER = strtobool(env("CELERY_ALWAYS_EAGER", "false"))
-CELERY_TASK_SERIALIZER = "json"
-CELERY_TASK_PROTOCOL = 1
+CELERY_TASK_SERIALIZER = "context-aware/json"
+
+#: Celery protocol to use
+#:
+#: .. versionchanged:: 3.6
+#:    Default value changed from `1` to `2`
+#:
+CELERY_TASK_PROTOCOL = 2
+
+# Enable Celery Task Results (used for Media file operation results)
+#:
+#: .. versionadded:: 3.6
+#:
 CELERY_TASK_IGNORE_RESULT = True
+CELERY_RESULT_BACKEND = env("CELERY_RESULT_URL", REDIS_URL)
+CELERY_RESULT_EXPIRES = 3600  # Delete results after 1 hour
+CELERY_RESULT_SERIALIZER = CELERY_TASK_SERIALIZER
+
+# Redis result backend socket options (used when reading task results)
+CELERY_REDIS_SOCKET_TIMEOUT = float(env("CELERY_RESULT_REDIS_TIMEOUT", 30))
+CELERY_REDIS_SOCKET_CONNECT_TIMEOUT = float(env("CELERY_RESULT_REDIS_CONNECT_TIMEOUT", 5))
+CELERY_REDIS_RETRY_ON_TIMEOUT = True
+CELERY_REDIS_SOCKET_KEEPALIVE = True
+
 CELERY_TASK_SEND_EVENTS = False
+
+# Redis broker publish/connect calls are synchronous inside Celery's apply_async path.
+# Keep socket timeouts bounded so publish requests fail fast when the broker is unavailable.
+CELERY_BROKER_TRANSPORT_OPTIONS: dict = {
+    "socket_connect_timeout": float(env("CELERY_BROKER_REDIS_CONNECT_TIMEOUT", 2)),
+    "socket_timeout": float(env("CELERY_BROKER_REDIS_TIMEOUT", 10)),
+    "retry_on_timeout": True,
+}
+
+if "socket_keepalive" not in CELERY_BROKER_TRANSPORT_OPTIONS:
+    # Enable Socket Keepalive (in Linux or macOS only)
+    if hasattr(socket, "TCP_KEEPIDLE"):
+        # Linux specifics
+        CELERY_BROKER_TRANSPORT_OPTIONS.update(
+            {
+                # Enable socket keepalive,
+                "socket_keepalive": True,
+                "socket_keepalive_options": {
+                    socket.TCP_KEEPIDLE: int(env("CELERY_BROKER_REDIS_KEEPALIVE_IDLE", 30)),
+                    socket.TCP_KEEPINTVL: int(env("CELERY_BROKER_REDIS_KEEPALIVE_INTERVAL", 10)),
+                    socket.TCP_KEEPCNT: int(env("CELERY_BROKER_REDIS_KEEPALIVE_COUNT", 3)),
+                },
+            }
+        )
+    elif hasattr(socket, "TCP_KEEPALIVE"):
+        # macOS specifics
+        CELERY_BROKER_TRANSPORT_OPTIONS.update(
+            {
+                # Enable socket keepalive,
+                "socket_keepalive": True,
+                "socket_keepalive_options": {socket.TCP_KEEPALIVE: int(env("CELERY_BROKER_REDIS_KEEPALIVE_IDLE", 30))},
+            }
+        )
 
 #: celery worker config
 CELERY_WORKER_DISABLE_RATE_LIMITS = True
@@ -244,6 +399,36 @@ CELERY_WORKER_LOG_FORMAT = "%(message)s level=%(levelname)s process=%(processNam
 CELERY_WORKER_TASK_LOG_FORMAT = " ".join([CELERY_WORKER_LOG_FORMAT, "task=%(task_name)s task_id=%(task_id)s"])
 CELERY_WORKER_CONCURRENCY = env("CELERY_WORKER_CONCURRENCY") or None
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+
+#: If enabled will use the newer async celery worker runtime
+#:
+#: .. versionadded:: 3.6
+#:
+CELERY_USE_ASYNC_WORKER = strtobool(env("CELERY_USE_ASYNC_WORKER", "false"))
+
+#: If async workers are enabled, this will be used for the ``CELERY_WORKER_PREFETCH_MULTIPLIER`` config
+#:
+#: .. versionadded:: 3.6
+#:
+CELERY_ASYNC_PREFETCH_MULTIPLIER = 10
+
+#: Pauses async worker if number of tasks hits this number (high watermark)
+#:
+#: .. versionadded:: 3.6
+#:
+CELERY_ASYNC_THREAD_MAX_TASKS = 100
+
+#: Resumes async worker if number of tasks hits below or equal to this number (low watermark)
+#:
+#: .. versionadded:: 3.6
+#:
+CELERY_ASYNC_THREAD_RESTART_TASKS = 20
+
+#: How often worker process pauses when checking for low watermark
+#:
+#: .. versionadded:: 3.6
+#:
+CELERY_ASYNC_THREAD_BLOCK_SLEEP = 1
 
 #: celery routing config
 CELERY_TASK_DEFAULT_QUEUE = celery_queue("default")
@@ -264,6 +449,7 @@ CELERY_TASK_QUEUES = (
         Exchange(HIGH_PRIORITY_QUEUE, type="direct"),
         routing_key=HIGH_PRIORITY_QUEUE,
     ),
+    Queue(celery_queue("media"), Exchange(celery_queue("media"), type="topic"), routing_key="media.#"),
 )
 
 CELERY_TASK_ROUTES = {
@@ -282,7 +468,16 @@ CELERY_TASK_ROUTES = {
     "content_api.commands.item_expiry": {"queue": celery_queue("expiry"), "routing_key": "expiry.content_api"},
     "apps.legal_archive.*": {"queue": celery_queue("legal"), "routing_key": "legal.publish_queue"},
     "superdesk.publish.*": {"queue": celery_queue("publish"), "routing_key": "publish.transmit"},
-    "apps.publish.enqueue.enqueue_published": {"queue": celery_queue("publish"), "routing_key": "publish.enqueue"},
+    "superdesk.publish_async.*": {"queue": celery_queue("publish"), "routing_key": "publish.transmit"},
+    "superdesk.publish_async.exchanges.exchange_factory.*": {
+        "queue": celery_queue("publish"),
+        "routing_key": "publish.transmit",
+    },
+    "superdesk.media.*": {"queue": celery_queue("media"), "routing_key": "media.operations"},
+    "apps.archive.upload_staging.process_staged_upload": {
+        "queue": celery_queue("media"),
+        "routing_key": "media.operations",
+    },
 }
 
 #: celery beat config
@@ -297,11 +492,15 @@ CELERY_BEAT_SCHEDULE = {
     },
     "ingest:gc": {
         "task": "superdesk.io.gc_ingest",
+        "schedule": timedelta(minutes=15),
+    },
+    "audit:gc": {"task": "superdesk.audit.gc_audit", "schedule": crontab(minute="8", hour=local_to_utc_hour(1))},
+    "session:gc": {"task": "apps.auth.session_purge", "schedule": timedelta(minutes=5)},
+    "content:gc": {"task": "apps.archive.content_expiry", "schedule": timedelta(minutes=30)},
+    "upload_staging:gc": {
+        "task": "apps.archive.upload_staging.expire_staged_uploads",
         "schedule": timedelta(minutes=5),
     },
-    "audit:gc": {"task": "superdesk.audit.gc_audit", "schedule": crontab(minute="0", hour=local_to_utc_hour(1))},
-    "session:gc": {"task": "apps.auth.session_purge", "schedule": timedelta(minutes=5)},
-    "content:gc": {"task": "apps.archive.content_expiry", "schedule": crontab(minute="*/30")},
     "temp_files:gc": {
         "task": "superdesk.commands.temp_file_expiry",
         "schedule": crontab(minute="0", hour=local_to_utc_hour(3)),
@@ -310,7 +509,7 @@ CELERY_BEAT_SCHEDULE = {
         "task": "content_api.commands.item_expiry",
         "schedule": crontab(minute="0", hour=local_to_utc_hour(2)),
     },
-    "publish:transmit": {"task": "superdesk.publish.transmit", "schedule": timedelta(seconds=10)},
+    "publish:transmit": {"task": "superdesk.publish_async.commands.transmit", "schedule": timedelta(seconds=10)},
     "content:schedule": {
         "task": "apps.templates.content_templates.create_scheduled_content",
         "schedule": crontab(minute="*/5"),
@@ -319,7 +518,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.legal_archive.import_legal_publish_queue",
         "schedule": timedelta(minutes=5),
     },
-    "publish:enqueue": {"task": "apps.publish.enqueue.enqueue_published", "schedule": timedelta(seconds=10)},
+    "publish:enqueue": {
+        "task": "superdesk.publish_async.commands.enqueue_published",
+        "schedule": timedelta(seconds=10),
+    },
     "legal:import_legal_archive": {
         "task": "apps.legal_archive.import_legal_archive",
         "schedule": crontab(minute=30, hour=local_to_utc_hour(0)),
@@ -328,11 +530,23 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.saved_searches.report",
         "schedule": crontab(minute=0),
     },
+    "subscribers:schedule_update": {
+        "task": "superdesk.publish_async.resources.subscribers.subscribers_schedule.update_subscriber_activation_states",
+        "schedule": crontab(minute=0, hour=local_to_utc_hour(0)),
+    },
 }
 
 #: Sentry DSN - will report exceptions there
 SENTRY_DSN = env("SENTRY_DSN")
 SENTRY_INCLUDE_PATHS = ["superdesk", "apps"]
+
+#: Set to number between 0.0 to 1.0 to enable sentry Enable Sentry traces
+SENTRY_TRACES_SAMPLE_RATE = (
+    float(os.environ["SENTRY_TRACES_SAMPLE_RATE"]) if os.environ.get("SENTRY_TRACES_SAMPLE_RATE") else None
+)
+SENTRY_PROFILES_SAMPLE_RATE = (
+    float(os.environ["SENTRY_PROFILES_SAMPLE_RATE"]) if os.environ.get("SENTRY_PROFILES_SAMPLE_RATE") else None
+)
 
 CORE_APPS = [
     "apps.auth",
@@ -355,14 +569,210 @@ CORE_APPS = [
     "superdesk.auth",
     "superdesk.auth.oauth",
     "superdesk.attachments",
-    "superdesk.auth_server",
     "apps.links",
     "superdesk.locales",
     "apps.usage_metrics",
+    "superdesk.system.health",
+    "apps.languages",
+    "superdesk.publish_async",
 ]
 
 #: Specify what modules should be enabled
 INSTALLED_APPS = []
+
+#: List of modules to load, using ``superdesk.core.module.Module`` instance
+#:
+#: ..versionadded: 3.0.0
+#:
+MODULES = [
+    "superdesk.users",
+    "apps.desks_async",
+    "superdesk.vocabularies_async",
+    "superdesk.archive_async",
+    "superdesk.archived_async",
+    "superdesk.content_types_async",
+    "superdesk.publish_async.module",
+    "superdesk.auth_server.oauth2",
+    "superdesk.auth_server.module",
+    "apps.content_lists.module",
+    "superdesk.ai.module",
+]
+
+ASYNC_AUTH_CLASS = "superdesk.core.auth.token_auth:TokenAuthorization"
+
+ASYNC_ENABLE_CORS = True
+
+ASYNC_POPULATE_HATEOAS = True
+
+ASYNC_RESPOND_NESTED_VALIDATION_ERRORS = True
+
+
+class ExchangeConfig(TypedDict, total=False):
+    """A dict to define a PublishExchange config"""
+
+    #: Name of a registered PublishExchange to use
+    exchange: str
+
+    #: Name of a registered PublishExchangeFilter to use
+    filter: str
+
+    #: Name of a registered PublishExchangeFormatter to use
+    formatter: str
+
+    #: Name of a registered PublishExchangeRouter to use
+    router: str
+
+    #: If ``True`` will set the published item ``queue_state`` to ``pending``, for the celery beat schedule to
+    #: pick it up (used in content based exchanges only)
+    polling: bool
+
+
+class PublishChannelConfig(TypedDict, total=False):
+    """A dict to define list of filters and PublishExchange config to use"""
+
+    #: List of item types to match
+    item_types: list[str]
+
+    #: List of PublishProducer actions to match
+    operations: list[str]
+
+    #: List of PublishSenderType's to match
+    #: One of ``api``, ``ingest_rule``, ``macro`` or ``internal``
+    sender_types: list[str]
+
+    #: Function used for custom filtering based on the item to be published
+    filter: Callable[[dict], bool]
+
+    #: Config for the PublishExchange that matches this channel
+    config: ExchangeConfig
+
+
+PUBLISH_CHANNELS: list[PublishChannelConfig] = [
+    {
+        "operations": ["resend"],
+        "filter": lambda item: not len(item.get("associations") or {}),
+        "config": ExchangeConfig(
+            exchange="content",
+            filter="resend",
+            router="asyncio",
+        ),
+    },
+    {
+        "operations": ["resend"],
+        "config": ExchangeConfig(
+            exchange="content",
+            filter="resend",
+        ),
+    },
+    {
+        "operations": ["correct"],
+        "filter": lambda item: not len(item.get("associations") or {}),
+        "config": ExchangeConfig(
+            exchange="content",
+            filter="content:corrected",
+            router="asyncio",
+        ),
+    },
+    {
+        "operations": ["correct"],
+        "config": ExchangeConfig(
+            exchange="content",
+            filter="content:corrected",
+        ),
+    },
+    {
+        "operations": ["kill", "takedown"],
+        "config": ExchangeConfig(
+            exchange="content",
+            filter="content:killed",
+            router="asyncio",
+        ),
+    },
+    {
+        # If the request is coming from the Web API and has no associations
+        # then we can handle this publish request via asyncio (aka instant publishing)
+        "item_types": ["text", "preformatted"],
+        "sender_types": ["api"],
+        "filter": lambda item: not len(item.get("associations") or {}),
+        "config": ExchangeConfig(
+            exchange="content",
+            filter="content",
+            router="asyncio",
+        ),
+    },
+    {
+        # If the request is coming from the Web API and has associations
+        # then we handle this publish request via a celery task (aka `polling`)
+        # otherwise a Web API request might timeout and be cancelled
+        "item_types": ["text", "preformatted"],
+        "sender_types": ["api"],
+        "filter": lambda item: len(item.get("associations") or {}) > 0,
+        "config": ExchangeConfig(
+            exchange="content",
+            filter="content",
+            router="celery",
+            polling=True,
+        ),
+    },
+    {
+        # If the request is coming from the Web API and has no associations
+        # then we can handle this publish request via asyncio (aka instant publishing)
+        "item_types": ["text", "preformatted"],
+        "config": ExchangeConfig(
+            exchange="content",
+            filter="content",
+        ),
+    },
+    {
+        "item_types": ["composite"],
+        "config": ExchangeConfig(
+            exchange="content",
+            filter="content",
+            router="asyncio",
+        ),
+    },
+    {
+        "item_types": ["audio", "video", "picture", "graphic"],
+        "config": ExchangeConfig(
+            exchange="content",
+            router="celery",
+            polling=True,
+        ),
+    },
+    {
+        "sender_types": ["api"],
+        "config": ExchangeConfig(
+            router="asyncio",
+        ),
+    },
+    {
+        "sender_types": ["ingest_rule"],
+        "config": ExchangeConfig(
+            router="celery",
+            polling=True,
+        ),
+    },
+]
+
+PUBLISH_EXCHANGE_FACTORY = "superdesk.publish_async.exchanges:DefaultPublishExchangeFactory"
+DEFAULT_PUBLISH_CHANNEL = ExchangeConfig(
+    exchange="default",
+    filter="default",
+    formatter="default",
+    router="celery",
+    polling=False,
+)
+
+PUBLISH_MODULES = [
+    "superdesk.publish_async.exchanges",
+    "superdesk.publish_async.filters",
+    "superdesk.publish_async.formatters",
+    "superdesk.publish_async.routers",
+    "superdesk.publish_async.consumers",
+]
+
+PUBLISH_DEFAULT_CELERY_QUEUE = celery_queue("publish")
+PUBLISH_EXCHANGE_CELERY_QUEUE = CELERY_TASK_DEFAULT_QUEUE
 
 #: LDAP Server (eg: ldap://sourcefabric.org)
 LDAP_SERVER = env("LDAP_SERVER", "")
@@ -425,6 +835,7 @@ CORE_APPS.extend(
         "superdesk.io.iptc",
         "superdesk.io.mediatopics",
         "superdesk.text_checkers.spellcheckers",
+        "superdesk.text_checkers.spellcheckers.default",
         "superdesk.text_checkers.ai",
         "apps.io",
         "apps.io.feeding_services",
@@ -451,11 +862,9 @@ CORE_APPS.extend(
         "apps.rules",
         "apps.highlights",
         "apps.marked_desks",
-        "apps.products",
         "apps.publish",
         "apps.export",
         "apps.publish.formatters",
-        "apps.content_filters",
         "apps.content_types",
         "apps.dictionaries",
         "apps.duplication",
@@ -476,6 +885,7 @@ CORE_APPS.extend(
         "superdesk.places",
         "apps.desk_routing",
         "apps.system_message",
+        "apps.user_availability",
     ]
 )
 
@@ -487,6 +897,15 @@ VERSION = "_current_version"
 
 #: media storage provider
 MEDIA_STORAGE_PROVIDER = env("MEDIA_STORAGE_PROVIDER")
+
+#: avoid checking if media exists
+#:
+#: it should only check during migration, otherwise this generates unnecessary load on the s3
+#:
+#: .. versionadded:: 2.5
+#: .. versionchanged:: 2.8.4
+#:    Default value changed to ``True``
+PROXY_MEDIA_STORAGE_CHECK_EXISTS = strtobool(env("PROXY_MEDIA_STORAGE_CHECK_EXISTS", "true"))
 
 #: uses for generation of media url ``(<media_prefix>/<media_id>)``::
 MEDIA_PREFIX = env("MEDIA_PREFIX", "%s/upload-raw" % SERVER_URL.rstrip("/"))
@@ -500,6 +919,8 @@ AMAZON_SECRET_ACCESS_KEY = env("AMAZON_SECRET_ACCESS_KEY", "")
 AMAZON_REGION = env("AMAZON_REGION", "us-east-1")
 #: amazon bucket name
 AMAZON_CONTAINER_NAME = env("AMAZON_CONTAINER_NAME", "")
+#: time-based prefix for generated Amazon media IDs (hourly, daily, none)
+AMAZON_MEDIA_ID_TIME_PREFIX = env("AMAZON_MEDIA_ID_TIME_PREFIX", "hourly")
 #: use subfolder in bucket to store files
 AMAZON_S3_SUBFOLDER = env("AMAZON_S3_SUBFOLDER", "")
 #: adds ACL when putting to S3, can be set to ``public-read``, etc.
@@ -517,8 +938,13 @@ RENDITIONS = {
         "thumbnail": {"width": 60, "height": 60},
         "viewImage": {"width": 200, "height": 200},
     },
+    "sams": {
+        "thumbnail": {"width": 220, "height": 140},
+        "viewImage": {"width": 640, "height": 640},
+    },
 }
 
+NINJS_COMMON_RENDITIONS = list(RENDITIONS["picture"].keys())
 
 #: BCRYPT work factor
 BCRYPT_GENSALT_WORK_FACTOR = 12
@@ -541,7 +967,31 @@ MAIL_USERNAME = env("MAIL_USERNAME", "")
 #: email account password
 MAIL_PASSWORD = env("MAIL_PASSWORD", "")
 #: default sender for superdesk emails
-MAIL_DEFAULT_SENDER = MAIL_USERNAME or "superdesk@localhost"
+MAIL_DEFAULT_SENDER = env("MAIL_DEFAULT_SENDER", MAIL_USERNAME or "superdesk@localhost")
+
+#: use_celery
+#:
+#: True: Send all emails using celery tasks
+#: False: Send all emails in current asyncio event loop
+#: None: Send email using celery, if inside Quart context, otherwise sends in current asyncio event loop
+#:
+#: .. versionadded:: 3.8
+#:
+MAIL_USE_CELERY = None
+
+#: Optional default email sender name
+#:
+#: .. versionadded:: 3.8
+#:
+EMAIL_DEFAULT_SENDER_NAME = env("EMAIL_DEFAULT_SENDER_NAME", None)
+
+#: Optional language to Email Sender map
+#: When sending an email, the system will attempt to use the sender from this map
+#: based on the language from the user profile, falling back to ``EMAIL_DEFAULT_SENDER_NAME`` if not found
+#:
+#: .. versionadded:: 3.8
+#:
+EMAIL_SENDER_NAME_LANGUAGE_MAP = {}
 
 _MAIL_FROM = env("MAIL_FROM", MAIL_USERNAME)
 
@@ -560,6 +1010,9 @@ PASSWORD_EXPIRY_DAYS = int(env("PASSWORD_EXPIRY_DAYS", 0))
 #: The number of minutes since the last update of the Mongo auth object after which it will be deleted
 SESSION_EXPIRY_MINUTES = int(env("SESSION_EXPIRY_MINUTES", 240))
 
+#: How often update user session/activity timestamp
+SESSION_UPDATE_SECONDS = 30
+
 #: The number of minutes before content items are purged
 CONTENT_EXPIRY_MINUTES = int(env("CONTENT_EXPIRY_MINUTES", 0))
 
@@ -576,16 +1029,34 @@ INGEST_EXPIRY_MINUTES = int(env("INGEST_EXPIRY_MINUTES", 2 * 24 * 60))
 PUBLISHED_CONTENT_EXPIRY_MINUTES = int(env("PUBLISHED_CONTENT_EXPIRY_MINUTES", 0))
 
 #: The number of minutes before audit content is purged
-AUDIT_EXPIRY_MINUTES = int(env("AUDIT_EXPIRY_MINUTES", 0))
+#:
+#: .. versionchanged:: 2.4.0
+#:    Changed default to 14 days (was previously disabled)
+#:
+AUDIT_EXPIRY_MINUTES = int(env("AUDIT_EXPIRY_MINUTES", 60 * 24 * 14))
 
 #: The number records to be fetched for expiry.
-MAX_EXPIRY_QUERY_LIMIT = int(env("MAX_EXPIRY_QUERY_LIMIT", 100))
+#:
+#: .. versionchanged:: 2.9.0
+#:    Changed default to 1000 from 100.
+MAX_EXPIRY_QUERY_LIMIT = int(env("MAX_EXPIRY_QUERY_LIMIT", 1000))
 
 #: Number of loops to do on each run
-MAX_EXPIRY_LOOPS = 50
+#:
+#: .. versionchanged:: 2.7.0
+#:    Changed default to 100 from 50.
+#:
+#: .. versionchanged:: 2.9.0
+#:    Changed default to 10 from 100.
+#:
+MAX_EXPIRY_LOOPS = 10
 
 #: The number of minutes before Publish Queue is purged
-PUBLISH_QUEUE_EXPIRY_MINUTES = int(env("PUBLISH_QUEUE_EXPIRY_MINUTES", 0))
+#:
+#: .. versionchanged:: 2.7.0
+#:    Changed default to 14 days (was previously disabled)
+#:
+PUBLISH_QUEUE_EXPIRY_MINUTES = int(env("PUBLISH_QUEUE_EXPIRY_MINUTES", 60 * 24 * 14))
 
 # This setting can be used to apply a limit on the elastic search queries, it is a limit per shard.
 # A value of -1 indicates that no limit will be applied.
@@ -603,8 +1074,44 @@ MACROS_MODULE = env("MACROS_MODULE", "superdesk.macros")
 WS_HOST = env("WSHOST", "0.0.0.0")
 WS_PORT = env("WSPORT", "5100")
 
-# Used by the  Kombu Connection. Only valid for the AMQP protocol
+# Used by the Kombu Connection. Only valid for the AMQP protocol
 WS_HEART_BEAT = int(env("WS_HEARTBEAT", "0"))
+
+#: Websocket Redis connection timeout
+#:
+#: .. versionadded:: 2.11, 3.1, 3.4
+#:
+WS_REDIS_CONNECT_TIMEOUT = float(env("WS_REDIS_CONNECT_TIMEOUT", 2))
+
+#: Websocket Redis read/write timeout
+#:
+#: .. versionadded:: 2.11, 3.1, 3.4
+#:
+WS_REDIS_TIMEOUT = float(env("WS_REDIS_TIMEOUT", 10))
+
+#: Websocket Redis TCP Keepalive Idle param
+#:
+#: .. versionadded:: 2.11, 3.1, 3.4
+#:
+WS_REDIS_KEEPALIVE_IDLE = int(env("WS_REDIS_KEEPALIVE_IDLE", 30))
+
+#: Websocket Redis TCP Keepalive Interval param
+#:
+#: .. versionadded:: 2.11, 3.1, 3.4
+#:
+WS_REDIS_KEEPALIVE_INTERVAL = int(env("WS_REDIS_KEEPALIVE_INTERVAL", 10))
+
+#: Websocket Redis TCP Keepalive Count param
+#:
+#: .. versionadded:: 2.11, 3.1, 3.4
+#:
+WS_REDIS_KEEPALIVE_COUNT = int(env("WS_REDIS_KEEPALIVE_COUNT", 3))
+
+#: Set Websocket server to run in debug mode
+#:
+#: .. versionadded:: 2.11, 3.1, 3.4
+#:
+WS_DEBUG = strtobool(env("WS_DEBUG", "False"))
 
 #: Defines the maximum value of Publish Sequence Number after which the value will start from 1
 MAX_VALUE_OF_PUBLISH_SEQUENCE = int(env("MAX_VALUE_OF_PUBLISH_SEQUENCE", 9999))
@@ -654,8 +1161,21 @@ ORGANIZATION_NAME_ABBREVIATION = env("ORGANIZATION_NAME_ABBREVIATION", "Short na
 #: max retries when transmitting an item
 MAX_TRANSMIT_RETRY_ATTEMPT = int(env("MAX_TRANSMIT_RETRY_ATTEMPT", 10))
 
-#: delay between retry attempts
-TRANSMIT_RETRY_ATTEMPT_DELAY_MINUTES = int(env("TRANSMIT_RETRY_ATTEMPT_DELAY_MINUTES", 3))
+#: initial delay before retry attempts. Subsequent retries use exponential backoff.
+TRANSMIT_RETRY_INITIAL_DELAY_MINUTES = int(
+    env("TRANSMIT_RETRY_INITIAL_DELAY_MINUTES", env("TRANSMIT_RETRY_ATTEMPT_DELAY_MINUTES", 1))
+)
+
+#: maximum delay between retry attempts when exponential backoff is applied.
+TRANSMIT_RETRY_MAX_DELAY_MINUTES = int(
+    env("TRANSMIT_RETRY_MAX_DELAY_MINUTES", env("MAX_TRANSMIT_RETRY_DELAY_MINUTES", 120))
+)
+
+#: legacy alias kept for backwards compatibility.
+MAX_TRANSMIT_RETRY_DELAY_MINUTES = TRANSMIT_RETRY_MAX_DELAY_MINUTES
+
+#: legacy alias kept for backwards compatibility.
+TRANSMIT_RETRY_ATTEMPT_DELAY_MINUTES = TRANSMIT_RETRY_INITIAL_DELAY_MINUTES
 
 #: max transmit items to be fetched from mongo at once
 MAX_TRANSMIT_QUERY_LIMIT = int(env("MAX_TRANSMIT_QUERY_LIMIT", 500))
@@ -669,6 +1189,12 @@ FTP_TIMEOUT = 300
 #: default timeout when publishing using the `http_push` transmitter
 HTTP_PUSH_TIMEOUT = (5, 30)
 
+#: Default timeout when proxying requests through the HTTPProxy endpoint(s)
+#:
+#: ..versionadded: 1.7.0
+#:
+HTTP_PROXY_TIMEOUT = (5, 30)
+
 #: default amount of files which can processed during one iteration of ftp ingest
 FTP_INGEST_FILES_LIST_LIMIT = 100
 
@@ -681,10 +1207,30 @@ INGEST_OLD_CONTENT_MINUTES = 10
 #: default timeout for email connections
 EMAIL_TIMEOUT = 10
 
-#: This setting is used to overide the desk/stage expiry for items when spiked
-SPIKE_EXPIRY_MINUTES = None
+#: seconds to wait for a response from an AI provider before the request is aborted
+#:
+#: The server and proxy request timeouts have to be above this one, see :ref:`ai_providers_and_actions`.
+#: The default stays under the 30 seconds of ``WEB_TIMEOUT``, after which Hypercorn drops the connection.
+AI_REQUEST_TIMEOUT = int(env("AI_REQUEST_TIMEOUT", 25))
 
+#: how many AI actions one user may run per minute, ``0`` for no limit
+AI_RATE_LIMIT_PER_MINUTE = int(env("AI_RATE_LIMIT_PER_MINUTE", 20))
+
+#: This setting is used to overide the desk/stage expiry for items when spiked
+#:
+#: .. versionchanged:: 2.10
+#:
+SPIKE_EXPIRY_MINUTES = 30 * 24 * 60
+
+#: A secret key that will be used to securely sign cookies and other things
+#:
+#: .. versionadded:: 1.5
+#: .. versionchanged:: 2.4.0
+#:    Now required as ``flask.session`` will be used for some authentication
 SECRET_KEY = env("SECRET_KEY", "")
+if not SECRET_KEY:
+    SECRET_KEY = b"\x16\xda\xcb\x07\xf3oV\xa7\xdf\xec\xb8\xe8u+P\xe0Q\xc5?\x9a_\x8b\x16j\xcf\xe3I\x83y\xa0\xb3\xc4"
+    logger.warning("SECRET_KEY is not set, hardcoded value is used instead. This should not be used on production!")
 
 #: secure login
 XMPP_AUTH_URL = env("XMPP_AUTH_URL", "")
@@ -699,6 +1245,9 @@ TEMP_FILE_EXPIRY_HOURS = int(env("TEMP_FILE_EXPIRY_HOURS", 24))
 #: The number of days before content api items are removed. Defaults to 0 which means no purging occurs
 CONTENT_API_EXPIRY_DAYS = int(env("CONTENT_API_EXPIRY_DAYS", 0))
 
+#: The number of items to check for expiry once per day
+CONTENT_API_EXPIRY_QUERY_LIMIT = int(env("CONTENT_API_EXPIRY_QUERY_LIMIT", 1000))
+
 # Google OAuth settings
 GOOGLE_CLIENT_ID = env("GOOGLE_CLIENT_ID")
 GOOGLE_CLIENT_SECRET = env("GOOGLE_CLIENT_SECRET")
@@ -706,6 +1255,9 @@ GOOGLE_CLIENT_SECRET = env("GOOGLE_CLIENT_SECRET")
 GOOGLE_LOGIN = True
 GOOGLE_GMAIL = True
 
+preferred_url_scheme = env("PREFERRED_URL_SCHEME")
+if preferred_url_scheme is not None:
+    PREFERRED_URL_SCHEME = preferred_url_scheme
 
 # SAML Auth settings
 SAML_PATH = env("SAML_PATH")
@@ -773,11 +1325,15 @@ AUTO_PUBLISH_CONTENT_PROFILE = True
 #: controll error notifications globally
 ERROR_NOTIFICATIONS = strtobool(env("SUPERDESK_ERROR_NOTIFICATIONS", "true"))
 
+
 #: geonames config
 GEONAMES_USERNAME = env("GEONAMES_USERNAME")
 GEONAMES_TOKEN = env("GEONAMES_TOKEN")
 GEONAMES_URL = env("GEONAMES_URL", "http://api.geonames.org/")
 GEONAMES_FEATURE_CLASSES = ["P"]
+#: Which param to use for geonames search (e.g. 'name', 'name_startsWith')
+#: .. versionadded:: 2.11
+GEONAMES_SEARCH_PARAM = env("GEONAMES_SEARCH_PARAM", "name")
 #: Set how much metadata should be returned
 #:
 #: .. versionadded:: 1.33
@@ -789,7 +1345,16 @@ VALIDATOR_MEDIA_METADATA = {
     "headline": {
         "required": True,
     },
+    "slugline": {
+        "required": True,
+    },
     "alt_text": {
+        "required": True,
+    },
+    "anpa_category": {
+        "required": True,
+    },
+    "subject": {
         "required": True,
     },
     "archive_description": {
@@ -898,6 +1463,10 @@ ARCHIVE_AUTOCOMPLETE_DAYS = 0
 #:
 ARCHIVE_AUTOCOMPLETE_HOURS = 0
 
+#:
+#: .. versionadded:: 2.3.6
+#:
+ARCHIVE_AUTOCOMPLETE_LIMIT = 500
 
 #: Tansa client config
 #:
@@ -968,3 +1537,97 @@ OIDC_BROWSER_REDIRECT_URL = env("OIDC_BROWSER_REDIRECT_URL", CLIENT_URL)
 #: .. versionadded:: 2.1
 #:
 APPS_DATA_UPDATES_PATHS = []
+
+PUBLISH_ASSOCIATIONS_RESEND = "new"
+
+#: Elastic APM
+#:
+#: .. versionadded:: 2.4, 2.3.8, 2.2.2
+#:
+APM_SERVER_URL = env("APM_SERVER_URL")
+APM_SECRET_TOKEN = env("APM_SECRET_TOKEN")
+
+#: Elastic APM Service name
+#:
+#: APM service name
+#:
+#: .. versionadded:: 2.4.1
+#:
+APM_SERVICE_NAME = env("APM_SERVICE_NAME")
+
+#: Default Timezone for Rundowns Shows/Templates
+#:
+#: .. versionadded:: 2.6
+#:
+RUNDOWNS_TIMEZONE = DEFAULT_TIMEZONE
+
+#: How many hours in advance we should create scheduled rundowns
+#:
+#: .. versionadded:: 2.6
+#:
+RUNDOWNS_SCHEDULE_HOURS = 12
+
+#: Rebuild elastic indexes on a mapping error when running app:initialize_data command
+#:
+#: .. versionadded:: 2.6
+#:
+REBUILD_ELASTIC_ON_INIT_DATA_ERROR = strtobool(env("REBUILD_ELASTIC_ON_INIT_DATA_ERROR", "false"))
+
+#: Apply product filtering to embedded media items
+#:
+#: .. versionadded:: 2.5.4
+#:
+EMBED_PRODUCT_FILTERING = strtobool(env("EMBED_PRODUCT_FILTERING", "false"))
+
+#: When enabled it will unpublish article to matching subscribers
+#: if there are no records in publish queue for it.
+#:
+#: .. versionadded:: 2.7
+#:
+UNPUBLISH_TO_MATCHING_SUBSCRIBERS = True
+
+
+#: If disabled, it will disable SSL verification for AP Media ingest feeds
+#:
+#: .. versionadded:: 2.7
+#:
+AP_MEDIA_API_VERIFY_SSL = strtobool(env("AP_MEDIA_API_VERIFY_SSL", "true"))
+
+#: Map picture item data to photo metadata. When set picture binary will be updated on publish.
+#:
+#: .. versionadded:: 2.8
+#:
+PICTURE_METADATA_MAPPING = {}
+
+#: Seconds an uploaded media file waits in ``upload_staging`` for the client to commit it
+#: before it is removed by the scheduled upload staging cleanup task.
+#:
+#: .. versionadded:: 3.6
+#:
+UPLOAD_STAGING_TTL = 6 * 3600
+
+#: Enable broadcast feature
+#:
+#: .. versionadded:: 2.8
+#:
+BROADCAST_ENABLED = strtobool(env("BROADCAST_ENABLED", "true"))
+
+CORRECTIONS_WORKFLOW = False
+
+#: Default tab shown in the authoring actions side panel
+#:
+#: .. versionadded:: 3.1
+#:
+AUTHORING_ACTIONS_DEFAULT_TAB = env("AUTHORING_ACTIONS_DEFAULT_TAB", "publish")
+if AUTHORING_ACTIONS_DEFAULT_TAB not in ("publish", "send_to"):
+    logger.warning(
+        "Invalid value for AUTHORING_ACTIONS_DEFAULT_TAB '%s'. Defaulting to 'publish'.",
+        AUTHORING_ACTIONS_DEFAULT_TAB,
+    )
+    AUTHORING_ACTIONS_DEFAULT_TAB = "publish"
+
+#: Maximum allowed content length for file uploads (in bytes)
+#:
+#: .. versionadded:: 3.1
+#:
+MAX_CONTENT_LENGTH = int(env("MAX_CONTENT_LENGTH", 1_000_000_000))  # 1GB

@@ -16,14 +16,15 @@ import os
 
 
 class BaseSTTNewsMLTestCase(TestCase):
-    def setUp(self):
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
         dirname = os.path.dirname(os.path.realpath(__file__))
         fixture = os.path.normpath(os.path.join(dirname, "../fixtures", self.filename))
         provider = {"name": "Test"}
         with open(fixture, "rb") as f:
             parser = STTNewsMLFeedParser()
             self.xml_root = etree.parse(f).getroot()
-            self.item = parser.parse(self.xml_root, provider)
+            self.item = await parser.parse(self.xml_root, provider)
 
 
 class STTTestCase(BaseSTTNewsMLTestCase):
@@ -135,6 +136,7 @@ class STTTestCase(BaseSTTNewsMLTestCase):
         )
 
         self.assertEqual(item["body_html"], expected_body)
+        self.assertIn({"name": "sig:update", "qcode": "sig:update"}, item["signal"])
 
     def test_department_version(self):
         """Test that subject is parsed correctly (STTNHUB-18)"""
@@ -188,7 +190,6 @@ class STTLocationTestCase(BaseSTTNewsMLTestCase):
 
 
 class STTRichLocationTestCase(BaseSTTNewsMLTestCase):
-
     filename = "stt_newsml_location_rich.xml"
 
     def test_location(self):
@@ -340,4 +341,16 @@ class STTSubjectTestCase(BaseSTTNewsMLTestCase):
                 "name": "heads of state",
             },
             item["subject"],
+        )
+
+
+class STTTruncatedTestCase(BaseSTTNewsMLTestCase):
+    filename = "stt_newsml_no_truncated_text_test.xml"
+
+    def test_no_truncated_text(self):
+        item = self.item[0]
+        self.assertIn(
+            "Poliisin tarkastaessa miehen tietoja kävikin ilmi, että hä"
+            "n oli Vastaamo-tietomurrosta epäilty suomalaismies",
+            item["body_html"],
         )

@@ -60,6 +60,7 @@ Feature: Auto Routing
             "rules": [
               {
                 "name": "Sports Rule",
+                "handler": "desk_fetch_publish",
                 "filter": "1234567890abcd1234567890",
                 "actions": {
                   "fetch": [
@@ -181,6 +182,7 @@ Feature: Auto Routing
             "rules": [
               {
                 "name": "Syria Rule",
+                "handler": "desk_fetch_publish",
                 "filter": "1234567890abcd1234567890",
                 "actions": {
                   "fetch": [{"desk": "#desks._id#", "stage": "#desks.incoming_stage#"}],
@@ -251,6 +253,7 @@ Feature: Auto Routing
             "rules": [
               {
                 "name": "Finance Rule 1",
+                "handler": "desk_fetch_publish",
                 "filter": "1234567890abcd1234567890",
                 "actions": {
                   "fetch": [{"desk": "#desks._id#", "stage": "#desks.incoming_stage#"}],
@@ -367,6 +370,7 @@ Feature: Auto Routing
             "rules": [
               {
                 "name": "Finance Rule 1",
+                "handler": "desk_fetch_publish",
                 "filter": "1234567890abcd1234567890",
                 "actions": {
                   "fetch": [{"desk": "#desks._id#", "stage": "#desks.incoming_stage#"}],
@@ -465,6 +469,7 @@ Feature: Auto Routing
             "rules": [
               {
                 "name": "Finance Rule 1",
+                "handler": "desk_fetch_publish",
                 "filter": "1234567890abcd1234567890",
                 "actions": {
                   "fetch": [{"desk": "#desks._id#", "stage": "#desks.incoming_stage#"}],
@@ -539,6 +544,7 @@ Feature: Auto Routing
             "rules": [
               {
                 "name": "Finance Rule 1",
+                "handler": "desk_fetch_publish",
                 "filter": "1234567890abcd1234567890",
                 "actions": {
                   "preserve_desk": true,
@@ -609,6 +615,7 @@ Feature: Auto Routing
             "rules": [
               {
                 "name": "Politics Rule 1",
+                "handler": "desk_fetch_publish",
                 "filter": "1234567890abcd1234567890",
                 "actions": {
                   "fetch": [{"desk": "#desks._id#", "stage": "#desks.incoming_stage#", "macro": "update_fields"}],
@@ -705,6 +712,7 @@ Feature: Auto Routing
             "rules": [
               {
                 "name": "Syria Rule",
+                "handler": "desk_fetch_publish",
                 "filter": "1234567890abcd1234567890",
                 "actions": {
                   "fetch": [{"desk": "#desks._id#", "stage": "#desks.incoming_stage#"}],
@@ -780,6 +788,7 @@ Feature: Auto Routing
             "rules": [
               {
                 "name": "Finance Rule 1",
+                "handler": "desk_fetch_publish",
                 "filter": "1234567890abcd1234567890",
                 "actions": {
                   "fetch": [],
@@ -852,6 +861,7 @@ Feature: Auto Routing
             "rules": [
               {
                 "name": "Finance Rule 1",
+                "handler": "desk_fetch_publish",
                 "filter": "1234567890abcd1234567890",
                 "actions": {
                   "fetch": [],
@@ -915,8 +925,9 @@ Feature: Auto Routing
         Given "subscribers"
         """
         [{
-          "_id": "sub-1",
+          "_id": "2234567890abcd1234567891",
           "name":"Channel 1",
+          "is_active": true,
           "media_type": "media",
           "subscriber_type": "digital",
           "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
@@ -924,16 +935,18 @@ Feature: Auto Routing
           "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
         },
         {
-          "_id": "sub-2",
+          "_id": "2234567890abcd1234567892",
           "name":"Wire channel with geo restriction Victoria",
+          "is_active": true,
           "media_type":"media",
           "subscriber_type": "wire",
           "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
           "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
         },
         {
-          "_id": "sub-3",
+          "_id": "2234567890abcd1234567893",
           "name":"Wire channel without geo restriction",
+          "is_active": true,
           "media_type":"media",
           "subscriber_type": "wire",
           "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
@@ -955,10 +968,11 @@ Feature: Auto Routing
             "rules": [
               {
                 "name": "Finance Rule 1",
+                "handler": "desk_fetch_publish",
                 "filter": "1234567890abcd1234567890",
                 "actions": {
                   "fetch": [],
-                  "publish": [{"desk": "#desks._id#", "stage": "#desks.incoming_stage#", "target_subscribers": [{"_id":"sub-2"}]}],
+                  "publish": [{"desk": "#desks._id#", "stage": "#desks.incoming_stage#", "target_subscribers": [{"_id":"2234567890abcd1234567892"}]}],
                   "exit": true
                 }
               }
@@ -988,7 +1002,7 @@ Feature: Auto Routing
         {
           "_items":
             [
-              {"subscriber_id": "sub-2"}
+              {"subscriber_id": "2234567890abcd1234567892"}
             ]
         }
         """
@@ -1032,6 +1046,7 @@ Feature: Auto Routing
         """
         [{
             "_id": "foo",
+            "label": "Bar",
             "schema" : {
                 "body_html" : {
                     "required" : true,
@@ -1073,6 +1088,7 @@ Feature: Auto Routing
             "rules": [
               {
                 "name": "Finance Rule 1",
+                "handler": "desk_fetch_publish",
                 "filter": "1234567890abcd1234567890",
                 "actions": {
                   "fetch": [],
@@ -1161,6 +1177,7 @@ Feature: Auto Routing
             "rules": [
               {
                 "name": "publish",
+                "handler": "desk_fetch_publish",
                 "actions": {
                   "publish": [{"desk": "#desks._id#", "stage": "#desks.incoming_stage#"}],
                   "exit": false
@@ -1189,6 +1206,10 @@ Feature: Auto Routing
 
     @auth @provider @vocabulary
     Scenario: Content is ingested and auto published
+        Given config update
+        """
+        {"AUTO_PUBLISH_CONTENT_PROFILE": false}
+        """
         Given empty "desks"
         Given the "validators"
         """
@@ -1197,7 +1218,7 @@ Feature: Auto Routing
         Given "filter_conditions"
         """
         [{
-            "_id": "123",
+            "_id": "3234567890abcd1234567891",
             "name": "Headline Test",
             "field": "headline",
             "operator": "like",
@@ -1212,7 +1233,7 @@ Feature: Auto Routing
             "content_filter": [
                 {
                     "expression": {
-                        "fc": ["123"]
+                        "fc": ["3234567890abcd1234567891"]
                     }
                 }
             ]
@@ -1221,8 +1242,9 @@ Feature: Auto Routing
         Given "subscribers"
         """
         [{
-          "_id": "sub-1",
+          "_id": "2234567890abcd1234567891",
           "name":"Channel 1",
+          "is_active": true,
           "media_type": "media",
           "subscriber_type": "digital",
           "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
@@ -1245,10 +1267,11 @@ Feature: Auto Routing
             "rules": [
               {
                 "name": "Finance Rule 1",
+                "handler": "desk_fetch_publish",
                 "filter": "1234567890abcd1234567890",
                 "actions": {
                   "fetch": [],
-                  "publish": [{"desk": "#desks._id#", "stage": "#desks.incoming_stage#", "target_subscribers": [{"_id":"sub-1"}]}],
+                  "publish": [{"desk": "#desks._id#", "stage": "#desks.incoming_stage#", "target_subscribers": [{"_id":"2234567890abcd1234567891"}]}],
                   "exit": true
                 }
               }
@@ -1281,7 +1304,89 @@ Feature: Auto Routing
         {
           "_items":
             [
-              {"subscriber_id": "sub-1"}
+              {"subscriber_id": "2234567890abcd1234567891"}
             ]
         }
+        """
+
+    @auth @clean @vocabulary @provider
+    Scenario: Content profile can be set by a macro on ingest and fetched
+        Given empty "desks"
+        When we post to "content_types"
+        """
+        [{
+            "_id": "foo",
+            "label": "Foo",
+            "type": "text",
+            "schema" : {"body_html" : {"required" : true, "type" : "string"}}
+        }, {
+            "_id": "bar",
+            "label": "Bar",
+            "type": "text",
+            "schema" : {"body_html" : {"required" : true, "type" : "string"}}
+        }]
+        """
+        Then we get response code 201
+        When we post to "/desks"
+        """
+        {
+            "name": "Finance Desk",
+            "members": [{"user": "#CONTEXT_USER_ID#"}],
+            "default_content_profile": "foo"
+        }
+        """
+        Then we get response code 201
+        Given we create a new macro "set_valid_content_profile.py"
+        And we create a new macro "set_invalid_content_profile.py"
+        When we post to "/routing_schemes"
+        """
+        [{
+            "_id": "6ae3d4fb4169b8a015b19b10",
+            "name": "Set valid profile id",
+            "rules": [{
+                "name": "Set valid profile id",
+                "handler": "desk_fetch_publish",
+                "actions": {
+                    "fetch": [
+                        {"desk": "#desks._id#", "stage": "#desks.incoming_stage#", "macro": "set_valid_profile_id"}
+                    ],
+                    "exit": true
+                }
+            }]
+        }, {
+            "_id": "6ae3d4fb4169b8a015b19b11",
+            "name": "Set invalid profile id",
+            "rules": [{
+                "name": "Set invalid profile id",
+                "handler": "desk_fetch_publish",
+                "actions": {
+                    "fetch": [
+                        {"desk": "#desks._id#", "stage": "#desks.incoming_stage#", "macro": "set_invalid_profile_id"}
+                    ],
+                    "exit": true
+                }
+            }]
+        }]
+        """
+        Then we get response code 201
+        When we ingest with routing scheme "AAP" "aap-finance.xml"
+        """
+        6ae3d4fb4169b8a015b19b10
+        """
+        When we get "/archive"
+        Then we get list with 1 items
+        """
+        {"_items": [{"uri": "AFP.121974877.6504909", "profile": "bar"}]}
+        """
+        When we ingest with routing scheme "AAP" "aap-sports.xml"
+        """
+        6ae3d4fb4169b8a015b19b11
+        """
+        When we get "/archive"
+        Then we get list with 2 items
+        """
+        {"_items": [
+            {"uri": "AFP.121974877.6504909", "profile": "bar"},
+            {"uri": "AAP.123253116.6697929", "profile": "foo"}
+        ]}
         """

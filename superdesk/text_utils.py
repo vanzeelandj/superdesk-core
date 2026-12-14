@@ -15,8 +15,8 @@ from lxml import etree  # noqa
 from superdesk import etree as sd_etree
 from lxml import html as lxml_html
 from lxml.html import clean
-from flask import current_app as app
 import chardet
+import html
 
 logger = logging.getLogger(__name__)
 
@@ -138,7 +138,9 @@ def get_reading_time(html, word_count=None, language=None):
     :return int: estimated number of minute to read the text
     """
     if language and language.startswith("ja"):
-        return round(len(re.sub(r"[\s]", "", get_text(html))) / app.config["JAPANESE_CHARACTERS_PER_MINUTE"])
+        from superdesk.core import get_app_config
+
+        return round(len(re.sub(r"[\s]", "", get_text(html))) / get_app_config("JAPANESE_CHARACTERS_PER_MINUTE"))
     if not word_count:
         word_count = get_word_count(html)
     reading_time_float = word_count / 250
@@ -149,20 +151,24 @@ def get_reading_time(html, word_count=None, language=None):
     return reading_time_minutes
 
 
-def sanitize_html(html, remove_tags=None, kill_tags=None):
+def sanitize_html(html, remove_tags=None, kill_tags=None, remove_attrs=None) -> str:
     """Sanitize HTML
 
     :param str html: unsafe HTML markup
+    :param list remove_attrs: HTML attributes to remove
     :return str: sanitized HTML
     """
     if not html:
         return ""
 
-    if not kill_tags:
+    if kill_tags is None:
         kill_tags = ["script", "style", "head"]
 
     root_elem = lxml_html.fromstring(html)
-    cleaner = clean.Cleaner(add_nofollow=False, kill_tags=kill_tags, remove_tags=remove_tags)
+    cleaner_options = {"add_nofollow": False, "kill_tags": kill_tags, "remove_tags": remove_tags}
+    if remove_attrs is not None:
+        cleaner_options["safe_attrs"] = (set(lxml_html.defs.safe_attrs) | {"style"}) - set(remove_attrs)
+    cleaner = clean.Cleaner(**cleaner_options)
     cleaned_xhtml = cleaner.clean_html(root_elem)
 
     safe_html = etree.tostring(cleaned_xhtml, encoding="unicode")
@@ -174,7 +180,7 @@ def sanitize_html(html, remove_tags=None, kill_tags=None):
     return safe_html
 
 
-def decode(bytes_str):
+def decode(bytes_str: bytes) -> str:
     """Decode bytes value
 
     try to decode using UTF-8, or to detect encoding. Will ignore bad chars as a last resort
@@ -187,3 +193,38 @@ def decode(bytes_str):
             return bytes_str.decode(chardet.detect(bytes_str)["encoding"])
         except Exception:
             return bytes_str.decode("utf-8", "ignore")
+
+
+def plain_text_to_html(text: str) -> str:
+    """Converts plain text to HTML
+
+    This attempts to search for and convert:
+    * Email address' to ``mailto`` HTML links
+    * URL address' to HTML links
+    * Newlines to a pair of ``<p>`` tags
+    """
+
+    EMAIL_REGEX = re.compile(r"([\w\-\.]+@(\w[\w\-]+\.)+[\w\-]+)", re.MULTILINE | re.UNICODE | re.IGNORECASE)
+    URL_REGEX = re.compile(
+        '((?:<a href[^>]+>)|(?:<a href="))?((https?://)?((?:[\w-]+\.)+[a-z]+(?:/\S*?)?)(?=[\.,)]?(?:\s|$)))',
+        re.MULTILINE | re.UNICODE | re.IGNORECASE,
+    )
+
+    def replacement(match_object):
+        groups = match_object.groups()
+        if groups[0] is not None:
+            # Since it has an anchor tag, this isn't what we want to change,
+            # so return the whole match.
+            return match_object.group(0)
+        else:
+            url = html.unescape(groups[1])
+            if url.startswith("www."):
+                url = "https://" + url
+            elif not url.startswith(("http://", "https://")):
+                url = "https://" + url
+            return '<a href="{0}" target="_blank">{1}</a>'.format(url, groups[1])
+
+    value = EMAIL_REGEX.sub(r'<a href="mailto:\1">\1</a>', text)
+    value = re.sub(URL_REGEX, replacement, value)
+    html_paragraphs = [line.strip() for line in value.splitlines()]
+    return "<p>" + "</p><p>".join(html_paragraphs) + "</p>"

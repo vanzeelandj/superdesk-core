@@ -10,18 +10,22 @@
 
 import datetime
 import logging
+from typing import List, cast
 
 from bson.objectid import ObjectId
-from flask import g
-from flask_babel import _, lazy_gettext
+from quart_babel import gettext as _, lazy_gettext
 
 import superdesk
 from superdesk import get_resource_service
+from superdesk.core import get_current_app
 from superdesk.emails import send_activity_emails
 from superdesk.errors import SuperdeskApiError, add_notifier
+from superdesk.eve_async.service import AsyncBaseService
 from superdesk.notification import push_notification
+from superdesk.preferences import get_user_notification_preferences
 from superdesk.resource import Resource
-from superdesk.services import BaseService
+from superdesk.eve_async import AsyncBaseService
+from superdesk.types import User, UsersResourceModel, UserTypeEnum
 from superdesk.utc import utcnow
 from eve.utils import ParsedRequest
 from superdesk.metadata.item import PUBLISH_STATES
@@ -31,7 +35,6 @@ log = logging.getLogger(__name__)
 
 
 def init_app(app) -> None:
-
     endpoint_name = "activity"
     service = ActivityService(endpoint_name, backend=superdesk.get_backend())
     ActivityResource(endpoint_name, app=app, service=service)
@@ -67,6 +70,7 @@ class ActivityResource(Resource):
         "resource": {"type": "string"},
     }
     exclude = {endpoint_name, "notification"}
+    notifications = False
     datasource = {
         "default_sort": [("_created", -1)],
         "filter": {"_created": {"$gte": utcnow() - datetime.timedelta(days=1)}},
@@ -82,6 +86,13 @@ class ActivityResource(Resource):
         category=lazy_gettext("notifications"),
     )
     superdesk.register_default_user_preference(
+        "notifications",
+        {
+            "type": "dict",
+            "schema": {},
+        },
+    )
+    superdesk.register_default_user_preference(
         "desktop:notification",
         {
             "type": "bool",
@@ -93,14 +104,14 @@ class ActivityResource(Resource):
     )
 
 
-class ActivityService(BaseService):
-    def get(self, req, lookup):
+class ActivityService(AsyncBaseService):
+    async def get_async(self, req, lookup):
         """Filter out personal activity on personal items if inquired by another user."""
         if req is None:
             req = ParsedRequest()
-        user = getattr(g, "user", None)
+        user = get_current_app().get_current_user_dict()
         if not user:
-            raise SuperdeskApiError.notFoundError("Can not determine user")
+            raise SuperdeskApiError.notFoundError(_("Can not determine user"))
         where_cond = {}
         if req.where:
             if req.where[0] != "{":
@@ -112,37 +123,37 @@ class ActivityService(BaseService):
             where_cond["$or"] = [where_item, {"resource": {"$ne": "archive"}}]
             req.where = json.dumps(where_cond)
 
-        return self.backend.get(self.datasource, req=req, lookup=lookup)
+        return await super().get_async(req, lookup)
 
-    def on_update(self, updates, original):
+    async def on_update_async(self, updates, original):
         """Called on the patch request to mark a activity/notification/comment as read and nothing else
 
         :param updates:
         :param original:
         :return:
         """
-        user = getattr(g, "user", None)
+        user = get_current_app().get_current_user_dict()
         if not user:
-            raise SuperdeskApiError.notFoundError("Can not determine user")
+            raise SuperdeskApiError.notFoundError(_("Can not determine user"))
         user_id = user.get("_id")
 
         # make sure that the user making the read notification is in the notification list
         if not self.is_recipient(updates, user_id):
-            raise SuperdeskApiError.forbiddenError("User is not in the notification list")
+            raise SuperdeskApiError.forbiddenError(_("User is not in the notification list"))
 
         # make sure the transition is from not read to read
         if not self.is_read(updates, user_id) and self.is_read(original, user_id):
-            raise SuperdeskApiError.forbiddenError("Can not set notification as read")
+            raise SuperdeskApiError.forbiddenError(_("Can not set notification as read"))
 
         # make sure that no other users are being marked as read
         for recipient in updates.get("recipients", []):
             if recipient["user_id"] != user_id:
                 if self.is_read(updates, recipient["user_id"]) != self.is_read(original, recipient["user_id"]):
-                    raise SuperdeskApiError.forbiddenError("Can not set other users notification as read")
+                    raise SuperdeskApiError.forbiddenError(_("Can not set other users notification as read"))
 
         # make sure that no other fields are being up dated just read and _updated
         if len(updates) != 2:
-            raise SuperdeskApiError.forbiddenError("Can not update")
+            raise SuperdeskApiError.forbiddenError(_("Can not update"))
 
     def is_recipient(self, activity, user_id):
         """
@@ -164,7 +175,7 @@ ACTIVITY_EVENT = "event"
 ACTIVITY_ERROR = "error"
 
 
-def add_activity(
+async def add_activity(
     activity_name, msg, resource=None, item=None, notify=None, notify_desks=None, can_push_notification=True, **data
 ):
     """
@@ -195,7 +206,7 @@ def add_activity(
 
     activity = {"name": activity_name, "message": msg, "data": data, "resource": resource}
 
-    user = getattr(g, "user", None)
+    user = get_current_app().get_current_user_dict()
     if user:
         activity["user"] = user.get("_id")
         activity["user_name"] = user.get("display_name", user.get("username"))
@@ -221,7 +232,7 @@ def add_activity(
         if item.get("task") and item["task"].get("desk"):
             activity["desk"] = ObjectId(item["task"]["desk"])
 
-    get_resource_service(ActivityResource.endpoint_name).post([activity])
+    await get_resource_service(ActivityResource.endpoint_name).post_async([activity])
 
     if can_push_notification:
         push_notification(ActivityResource.endpoint_name, _dest=activity["recipients"], activity=activity)
@@ -229,25 +240,41 @@ def add_activity(
     return activity
 
 
-def notify_and_add_activity(activity_name, msg, resource=None, item=None, user_list=None, **data):
+async def notify_and_add_activity(
+    activity_name, msg, resource=None, item=None, user_list=None, notification_name=None, **data
+):
     """
     Adds the activity and notify enabled and active users via email.
     """
+    if user_list is None:
+        user_list = []
 
-    add_activity(
+    if notification_name is None:
+        notification_name = activity_name
+
+    notify_users = [
+        str(user.get("_id"))
+        for user in user_list
+        if get_user_notification_preferences(user, notification_name)["desktop"]
+    ]
+
+    await add_activity(
         activity_name,
         msg=msg,
         resource=resource,
         item=item,
-        notify=[str(user.get("_id")) for user in user_list] if user_list else None,
+        notify=notify_users,
         **data,
     )
 
     if activity_name == ACTIVITY_ERROR or user_list:
-        recipients = get_recipients(user_list, activity_name)
+        if not user_list:
+            user_list = await UsersResourceModel.get_by_user_type(UserTypeEnum.ADMINISTRATOR)
+
+        recipients = get_recipients(user_list, notification_name)
 
         if activity_name != ACTIVITY_ERROR:
-            current_user = getattr(g, "user", None)
+            current_user = get_current_app().get_current_user_dict()
             activity = {
                 "name": activity_name,
                 "message": current_user.get("display_name") + " " + msg if current_user else msg,
@@ -258,22 +285,17 @@ def notify_and_add_activity(activity_name, msg, resource=None, item=None, user_l
             activity = {"name": activity_name, "message": "System " + msg, "data": data, "resource": resource}
 
         if recipients:
-            send_activity_emails(activity=activity, recipients=recipients)
+            await send_activity_emails(activity=activity, recipients=recipients)
 
 
-def get_recipients(user_list, activity_name):
-    if not user_list and activity_name == ACTIVITY_ERROR:
-        user_list = get_resource_service("users").get_users_by_user_type("administrator")
-
+def get_recipients(user_list: List[User], notification_name=None) -> List[str]:
     recipients = [
-        user.get("email")
+        user["email"]
         for user in user_list
         if not user.get("needs_activation", True)
         and user.get("is_enabled", False)
         and user.get("is_active", False)
-        and get_resource_service("preferences").email_notification_is_enabled(
-            preferences=user.get("user_preferences", {})
-        )
+        and get_user_notification_preferences(user, notification_name)["email"]
     ]
 
     return recipients

@@ -8,19 +8,21 @@
 # AUTHORS and LICENSE files distributed with this source code, or
 # at https://www.sourcefabric.org/superdesk/license
 
-
 from bson import ObjectId
 from pytz import timezone
 from datetime import timedelta, datetime
 from copy import deepcopy
 from unittest import mock
+from superdesk.lifecycle_timing import to_epoch_ms
 
 import superdesk
+from superdesk.core import json
+from superdesk.metadata.utils import generate_guid, GUID_TAG
 import superdesk.signals as signals
 from superdesk.errors import SuperdeskApiError
-from superdesk.tests import TestCase
+from superdesk.tests import TestCase, utils as test_utils, fixtures
 from superdesk.utc import utcnow
-from superdesk.metadata.item import CONTENT_STATE
+from superdesk.metadata.item import CONTENT_STATE, PUBLISH_SCHEDULE, SCHEDULE_SETTINGS
 from apps.archive.archive import update_image_caption, update_associations
 from apps.archive.common import (
     validate_schedule,
@@ -31,18 +33,20 @@ from apps.archive.common import (
     get_dateline_city,
     transtype_metadata,
 )
-from apps.publish.content import publish
+from apps.publish.content import publish, common
 from apps.search_providers import register_search_provider, registered_search_providers
 
+from werkzeug.datastructures import ImmutableMultiDict
+from eve.utils import ParsedRequest
 
 NOW = utcnow()
 
 
 class ArchiveTestCase(TestCase):
-    def setUp(self):
-        super().setUp()
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
         search_provider = {"_id": 1, "source": "ABC", "name": "ABC", "search_provider": "ABC"}
-        self.app.data.insert("search_providers", [search_provider])
+        await test_utils.post_items("search_providers", [search_provider])
         if not registered_search_providers.get("ABC"):
             register_search_provider("ABC", fetch_endpoint="ABC", label="ABC")
 
@@ -125,7 +129,7 @@ class ArchiveTestCase(TestCase):
         self.assertEqual(doc["task"]["last_authoring_desk"], 3245)
         self.assertIsNone(doc["task"]["last_production_desk"])
 
-    def test_if_metadata_are_transtyped(self):
+    async def test_if_metadata_are_transtyped(self):
         """Check that date metadata in extra are transtyped correctly"""
         content_type = {
             "_id": "type_1",
@@ -140,19 +144,19 @@ class ArchiveTestCase(TestCase):
                 }
             },
         }
-        self.app.data.insert("content_types", [content_type])
+        await test_utils.post_items("content_types", [content_type])
         doc = {
             "_id": "transtype_1",
             "profile": "type_1",
             "extra": {"test_date_field": "2019-11-06T00:00:00+0000"},
         }
 
-        transtype_metadata(doc)
+        await transtype_metadata(doc)
         self.assertIsInstance(doc["extra"]["test_date_field"], datetime)
 
-    def test_if_no_source_defined_on_desk(self):
+    async def test_if_no_source_defined_on_desk(self):
         desk = {"name": "sports"}
-        self.app.data.insert("desks", [desk])
+        await test_utils.post_items("desks", [desk])
         located, formatted_date, current_ts = self._get_located_and_current_utc_ts()
         doc = {
             "_id": "123",
@@ -160,15 +164,15 @@ class ArchiveTestCase(TestCase):
             "dateline": {"located": located, "date": current_ts},
         }
 
-        set_default_source(doc)
+        await set_default_source(doc)
         self.assertEqual(doc["source"], get_default_source())
         self.assertEqual(doc["dateline"]["source"], get_default_source())
         self.assertEqual(doc["dateline"]["text"], "SYDNEY, %s %s -" % (formatted_date, get_default_source()))
 
-    def test_if_source_defined_on_desk(self):
+    async def test_if_source_defined_on_desk(self):
         source = "FOO"
         desk = {"name": "sports", "source": source}
-        self.app.data.insert("desks", [desk])
+        await test_utils.post_items("desks", [desk])
         located, formatted_date, current_ts = self._get_located_and_current_utc_ts()
         doc = {
             "_id": "123",
@@ -176,16 +180,16 @@ class ArchiveTestCase(TestCase):
             "dateline": {"located": located, "date": current_ts},
         }
 
-        set_default_source(doc)
+        await set_default_source(doc)
         self.assertEqual(doc["source"], source)
         self.assertEqual(doc["dateline"]["source"], source)
         self.assertEqual(doc["dateline"]["text"], "SYDNEY, %s %s -" % (formatted_date, source))
 
-    def test_if_ingest_provider_source_is_preserved(self):
+    async def test_if_ingest_provider_source_is_preserved(self):
         desk = {"name": "sports", "source": "FOO"}
-        self.app.data.insert("desks", [desk])
+        await test_utils.post_items("desks", [desk])
         ingest_provider = {"_id": 1, "source": "ABC"}
-        self.app.data.insert("ingest_providers", [ingest_provider])
+        await test_utils.post_items("ingest_providers", [ingest_provider])
         located, formatted_date, current_ts = self._get_located_and_current_utc_ts()
         doc = {
             "_id": "123",
@@ -194,16 +198,16 @@ class ArchiveTestCase(TestCase):
             "ingest_provider": 1,
         }
 
-        set_default_source(doc)
+        await set_default_source(doc)
         self.assertEqual(doc["source"], "ABC")
         self.assertEqual(doc["dateline"]["source"], "ABC")
         self.assertEqual(doc["dateline"]["text"], "SYDNEY, %s %s -" % (formatted_date, "ABC"))
 
-    def test_if_ingest_provider_source_is_not_preserved_for_default_ingest(self):
+    async def test_if_ingest_provider_source_is_not_preserved_for_default_ingest(self):
         desk = {"name": "sports", "source": "FOO"}
-        self.app.data.insert("desks", [desk])
+        await test_utils.post_items("desks", [desk])
         ingest_provider = {"_id": 1, "source": "AAP"}
-        self.app.data.insert("ingest_providers", [ingest_provider])
+        await test_utils.post_items("ingest_providers", [ingest_provider])
         located, formatted_date, current_ts = self._get_located_and_current_utc_ts()
         doc = {
             "_id": "123",
@@ -212,14 +216,14 @@ class ArchiveTestCase(TestCase):
             "ingest_provider": 1,
         }
 
-        set_default_source(doc)
+        await set_default_source(doc)
         self.assertEqual(doc["source"], "FOO")
         self.assertEqual(doc["dateline"]["source"], "FOO")
         self.assertEqual(doc["dateline"]["text"], "SYDNEY, %s %s -" % (formatted_date, "FOO"))
 
-    def test_if_search_provider_source_is_preserved(self):
+    async def test_if_search_provider_source_is_preserved(self):
         desk = {"name": "sports", "source": "FOO"}
-        self.app.data.insert("desks", [desk])
+        await test_utils.post_items("desks", [desk])
         doc = {
             "_id": "123",
             "task": {"desk": desk["_id"], "stage": desk["working_stage"]},
@@ -227,12 +231,12 @@ class ArchiveTestCase(TestCase):
             "ingest_provider": 1,
         }
 
-        set_default_source(doc)
+        await set_default_source(doc)
         self.assertEqual(doc["source"], "ABC")
 
-    def test_if_item_has_source_then_search_provider_source_is_not_used(self):
+    async def test_if_item_has_source_then_search_provider_source_is_not_used(self):
         desk = {"name": "sports", "source": "FOO"}
-        self.app.data.insert("desks", [desk])
+        await test_utils.post_items("desks", [desk])
         doc = {
             "_id": "123",
             "task": {"desk": desk["_id"], "stage": desk["working_stage"]},
@@ -241,7 +245,7 @@ class ArchiveTestCase(TestCase):
             "source": "bar",
         }
 
-        set_default_source(doc)
+        await set_default_source(doc)
         self.assertEqual(doc["source"], "bar")
 
     def test_if_image_caption_is_updated(self):
@@ -329,12 +333,16 @@ class ArchiveTestCase(TestCase):
     def test_get_dateline_city_from_text_with_city_state(self):
         self.assertEqual(get_dateline_city({"located": None, "text": "City, State, 9 July AAP"}), "City, State")
 
-    def test_firstpublished(self):
+    async def test_firstpublished(self):
         """Check that "firstpublihed" field is set correctly
 
         the test create a story, check firstpublished field, then correct it
         and check again that correction is done and firstpublished has not changed
         """
+
+        await test_utils.post_items("products", fixtures.products.all_products())
+        await test_utils.post_items("subscribers", [fixtures.subscribers.sub5_subscriber()])
+
         archive_service = superdesk.get_resource_service("archive")
         correct_service = superdesk.get_resource_service("archive_correct")
         publish_service = superdesk.get_resource_service("archive_publish")
@@ -346,20 +354,239 @@ class ArchiveTestCase(TestCase):
             "state": CONTENT_STATE.SUBMITTED,
             "_current_version": 1,
             "rewrite_of": "bar",
+            "headline": "foo",
         }
-        archive_service.create([item])
-        with mock.patch.object(publish, "utcnow", lambda: NOW):
-            publish_service.patch("foo", {"body_html": "original"})
-        created = publish_service.find_one(None, _id="foo")
+        await archive_service.create_async([item])
+        with mock.patch.object(publish, "utcnow", lambda **kwargs: NOW):
+            await publish_service.patch_async("foo", {"body_html": "original"})
+        created = await publish_service.find_one_async(None, _id="foo")
         self.assertEqual(NOW, created["firstpublished"])
-        correct_service.patch("foo", {"body_html": "corrected"})
+        await correct_service.patch_async("foo", {"body_html": "corrected"})
         # we try to update to check that "firstpublished" is not modified
         # note that utcnow MUST NOT be mocked here, else the test would be pointless
-        corrected = publish_service.find_one(None, _id="foo")
+        corrected = await publish_service.find_one_async(None, _id="foo")
         self.assertEqual("corrected", corrected["body_html"])
         self.assertEqual(NOW, corrected["firstpublished"])
 
-    def test_update_signals(self):
+    async def test_manual_lifecycle_starts_on_first_publish(self):
+        await test_utils.post_items("products", fixtures.products.all_products())
+        await test_utils.post_items("subscribers", [fixtures.subscribers.sub5_subscriber()])
+
+        archive_service = superdesk.get_resource_service("archive")
+        publish_service = superdesk.get_resource_service("archive_publish")
+        item = {
+            "_id": "foo-manual",
+            "guid": "foo-manual",
+            "unique_name": "foo-manual",
+            "type": "text",
+            "state": CONTENT_STATE.SUBMITTED,
+            "_current_version": 1,
+            "headline": "foo-manual",
+        }
+
+        await archive_service.create_async([item])
+
+        first_publish_at = utcnow() + timedelta(seconds=30)
+        with mock.patch.object(publish, "utcnow", lambda **kwargs: first_publish_at):
+            await publish_service.patch_async("foo-manual", {"body_html": "manual"})
+
+        published = self.app.data.find_one("archive", req=None, _id="foo-manual")
+        self.assertEqual(first_publish_at, published["firstpublished"])
+        self.assertEqual(first_publish_at, published["lifecycle_timing"]["first_published_at"])
+        self.assertEqual(first_publish_at, published["lifecycle_timing"]["lifecycle_started_at"])
+        self.assertEqual(to_epoch_ms(first_publish_at), published["lifecycle_timing"]["first_published_ms"])
+        self.assertEqual(to_epoch_ms(first_publish_at), published["lifecycle_timing"]["lifecycle_started_ms"])
+        self.assertEqual(0, published["lifecycle_timing"]["lifecycle_to_first_publish_ms"])
+
+    async def test_manual_lifecycle_ignores_creation_time_on_first_publish(self):
+        await test_utils.post_items("products", fixtures.products.all_products())
+        await test_utils.post_items("subscribers", [fixtures.subscribers.sub5_subscriber()])
+
+        archive_service = superdesk.get_resource_service("archive")
+        publish_service = superdesk.get_resource_service("archive_publish")
+        created_at = utcnow() - timedelta(hours=1)
+        item = {
+            "_id": "foo-manual-created",
+            "guid": "foo-manual-created",
+            "unique_name": "foo-manual-created",
+            "type": "text",
+            "state": CONTENT_STATE.SUBMITTED,
+            "_current_version": 1,
+            "headline": "foo-manual-created",
+            "lifecycle_timing": {
+                "lifecycle_started_at": created_at,
+                "lifecycle_started_ms": to_epoch_ms(created_at),
+            },
+        }
+
+        await archive_service.create_async([item])
+
+        first_publish_at = utcnow() + timedelta(seconds=30)
+        with mock.patch.object(publish, "utcnow", lambda **kwargs: first_publish_at):
+            await publish_service.patch_async("foo-manual-created", {"body_html": "manual"})
+
+        published = self.app.data.find_one("archive", req=None, _id="foo-manual-created")
+        lifecycle_timing = published["lifecycle_timing"]
+        self.assertEqual(first_publish_at, lifecycle_timing["lifecycle_started_at"])
+        self.assertEqual(to_epoch_ms(first_publish_at), lifecycle_timing["lifecycle_started_ms"])
+        self.assertEqual(0, lifecycle_timing["lifecycle_to_first_publish_ms"])
+
+    async def test_scheduled_manual_lifecycle_starts_at_schedule_time(self):
+        await test_utils.post_items("products", fixtures.products.all_products())
+        await test_utils.post_items("subscribers", [fixtures.subscribers.sub5_subscriber()])
+
+        archive_service = superdesk.get_resource_service("archive")
+        publish_service = superdesk.get_resource_service("archive_publish")
+        created_at = utcnow() - timedelta(hours=1)
+        item = {
+            "_id": "foo-manual-scheduled",
+            "guid": "foo-manual-scheduled",
+            "unique_name": "foo-manual-scheduled",
+            "type": "text",
+            "state": CONTENT_STATE.SUBMITTED,
+            "_current_version": 1,
+            "headline": "foo-manual-scheduled",
+            "lifecycle_timing": {
+                "lifecycle_started_at": created_at,
+                "lifecycle_started_ms": to_epoch_ms(created_at),
+            },
+        }
+        await archive_service.create_async([item])
+
+        schedule_at = utcnow() + timedelta(hours=2)
+        updates = {
+            PUBLISH_SCHEDULE: schedule_at,
+            SCHEDULE_SETTINGS: {"utc_publish_schedule": schedule_at},
+        }
+        await publish_service.patch_async("foo-manual-scheduled", updates)
+
+        published = self.app.data.find_one("archive", req=None, _id="foo-manual-scheduled")
+        lifecycle_timing = published["lifecycle_timing"]
+        self.assertEqual(schedule_at, published["firstpublished"])
+        self.assertEqual(schedule_at, lifecycle_timing["first_published_at"])
+        self.assertEqual(schedule_at, lifecycle_timing["lifecycle_started_at"])
+        self.assertEqual(to_epoch_ms(schedule_at), lifecycle_timing["lifecycle_started_ms"])
+        self.assertEqual(0, lifecycle_timing["lifecycle_to_first_publish_ms"])
+
+    async def test_correction_resets_lifecycle_started_at_to_action_time(self):
+        await test_utils.post_items("products", fixtures.products.all_products())
+        await test_utils.post_items("subscribers", [fixtures.subscribers.sub5_subscriber()])
+
+        archive_service = superdesk.get_resource_service("archive")
+        publish_service = superdesk.get_resource_service("archive_publish")
+        correct_service = superdesk.get_resource_service("archive_correct")
+        item = {
+            "_id": "foo-correct",
+            "guid": "foo-correct",
+            "unique_name": "foo-correct",
+            "type": "text",
+            "state": CONTENT_STATE.SUBMITTED,
+            "_current_version": 1,
+            "headline": "foo-correct",
+        }
+
+        await archive_service.create_async([item])
+
+        first_publish_at = utcnow() + timedelta(seconds=30)
+        with mock.patch.object(publish, "utcnow", lambda **kwargs: first_publish_at):
+            await publish_service.patch_async("foo-correct", {"body_html": "original"})
+
+        published = self.app.data.find_one("archive", req=None, _id="foo-correct")
+        self.assertEqual(first_publish_at, published["lifecycle_timing"]["lifecycle_started_at"])
+
+        correction_at = first_publish_at + timedelta(hours=5)
+        with mock.patch.object(common, "utcnow", lambda **kwargs: correction_at):
+            await correct_service.patch_async("foo-correct", {"body_html": "corrected"})
+
+        corrected = self.app.data.find_one("archive", req=None, _id="foo-correct")
+        # firstpublished must be untouched, but lifecycle timing restarts for this correction
+        self.assertEqual(first_publish_at, corrected["firstpublished"])
+        self.assertEqual(correction_at, corrected["lifecycle_timing"]["lifecycle_started_at"])
+        self.assertEqual(to_epoch_ms(correction_at), corrected["lifecycle_timing"]["lifecycle_started_ms"])
+        self.assertNotEqual(first_publish_at, corrected["lifecycle_timing"]["lifecycle_started_at"])
+
+    async def test_first_publish_preserves_existing_lifecycle_timing_fields(self):
+        await test_utils.post_items("products", fixtures.products.all_products())
+        await test_utils.post_items("subscribers", [fixtures.subscribers.sub5_subscriber()])
+
+        archive_service = superdesk.get_resource_service("archive")
+        publish_service = superdesk.get_resource_service("archive_publish")
+
+        lifecycle_started_at = utcnow()
+        ingest_finished_at = lifecycle_started_at + timedelta(seconds=2)
+        item = {
+            "_id": "foo-ingest",
+            "guid": "foo-ingest",
+            "unique_name": "foo-ingest",
+            "type": "text",
+            "state": CONTENT_STATE.SUBMITTED,
+            "_current_version": 1,
+            "headline": "foo-ingest",
+            "lifecycle_timing": {
+                "lifecycle_started_at": lifecycle_started_at,
+                "ingest_finished_at": ingest_finished_at,
+                "ingest_processing_ms": 2000,
+            },
+        }
+
+        await archive_service.create_async([item])
+
+        first_publish_at = ingest_finished_at + timedelta(seconds=3)
+        with mock.patch.object(publish, "utcnow", lambda **kwargs: first_publish_at):
+            await publish_service.patch_async("foo-ingest", {"body_html": "auto"})
+
+        published = self.app.data.find_one("archive", req=None, _id="foo-ingest")
+        self.assertEqual(first_publish_at, published["firstpublished"])
+
+        lifecycle_timing = published["lifecycle_timing"]
+        self.assertEqual(lifecycle_started_at, lifecycle_timing["lifecycle_started_at"])
+        self.assertEqual(to_epoch_ms(lifecycle_started_at), lifecycle_timing["lifecycle_started_ms"])
+        self.assertEqual(ingest_finished_at, lifecycle_timing["ingest_finished_at"])
+        self.assertEqual(to_epoch_ms(first_publish_at), lifecycle_timing["first_published_ms"])
+        self.assertEqual(2000, lifecycle_timing["ingest_processing_ms"])
+        self.assertEqual(first_publish_at, lifecycle_timing["first_published_at"])
+        self.assertEqual(5000, lifecycle_timing["lifecycle_to_first_publish_ms"])
+
+    async def test_first_publish_populates_lifecycle_timing_for_explicit_firstpublished(self):
+        await test_utils.post_items("products", fixtures.products.all_products())
+        await test_utils.post_items("subscribers", [fixtures.subscribers.sub5_subscriber()])
+
+        archive_service = superdesk.get_resource_service("archive")
+        publish_service = superdesk.get_resource_service("archive_publish")
+
+        item = {
+            "_id": "foo-explicit-firstpublished",
+            "guid": "foo-explicit-firstpublished",
+            "unique_name": "foo-explicit-firstpublished",
+            "type": "text",
+            "state": CONTENT_STATE.SUBMITTED,
+            "_current_version": 1,
+            "headline": "foo-explicit-firstpublished",
+        }
+
+        await archive_service.create_async([item])
+
+        requested_first_publish_at = utcnow() + timedelta(seconds=30)
+        stored_first_publish_at = (utcnow() + timedelta(seconds=10)).replace(microsecond=0)
+        with mock.patch.object(publish, "utcnow", lambda **kwargs: stored_first_publish_at):
+            await publish_service.patch_async(
+                "foo-explicit-firstpublished",
+                {"body_html": "manual", "firstpublished": requested_first_publish_at},
+            )
+
+        published = self.app.data.find_one("archive", req=None, _id="foo-explicit-firstpublished")
+        first_publish_at = published["firstpublished"]
+        self.assertEqual(stored_first_publish_at, first_publish_at)
+        self.assertNotEqual(requested_first_publish_at, first_publish_at)
+
+        lifecycle_timing = published["lifecycle_timing"]
+        self.assertEqual(first_publish_at, lifecycle_timing["first_published_at"])
+        self.assertEqual(first_publish_at, lifecycle_timing["lifecycle_started_at"])
+        self.assertEqual(to_epoch_ms(first_publish_at), lifecycle_timing["first_published_ms"])
+        self.assertEqual(to_epoch_ms(first_publish_at), lifecycle_timing["lifecycle_started_ms"])
+        self.assertEqual(0, lifecycle_timing["lifecycle_to_first_publish_ms"])
+
+    async def test_update_signals(self):
         def handler(sender, **kwargs):
             pass
 
@@ -371,10 +598,10 @@ class ArchiveTestCase(TestCase):
 
         archive_service = superdesk.get_resource_service("archive")
         item = {"_id": "foo"}
-        ids = archive_service.create([item])
+        ids = await archive_service.create_async([item])
 
         updates = {"foo": "bar"}
-        archive_service.update(ids[0], updates, item)
+        await archive_service.update_async(ids[0], updates, item)
 
         updated = item.copy()
         updated.update(updates)
@@ -384,7 +611,7 @@ class ArchiveTestCase(TestCase):
         signals.item_update.disconnect(item_update_mock)
         signals.item_updated.disconnect(item_updated_mock)
 
-    def test_duplicate_signals(self):
+    async def test_duplicate_signals(self):
         def handler(sender, item, original, operation):
             pass
 
@@ -400,11 +627,11 @@ class ArchiveTestCase(TestCase):
             "headline": "original item",
             "language": "en",
         }
-        archive_service.create([original_item])
-        original_item = archive_service.find_one(None, _id="original")
+        await archive_service.create_async([original_item])
+        original_item = await archive_service.find_one_async(None, _id="original")
         item = deepcopy(original_item)
         item["language"] = "fr"
-        translate_guid = archive_service.duplicate_item(item, operation="translate")
+        translate_guid = await archive_service.duplicate_item(item, operation="translate")
 
         # `assert_called_once_with` is not used due to a lot of metadata is generated during duplication
         assert duplicate_handler_mock.call_count == 1  # use `assert_called_once` for python>=3.6
@@ -421,3 +648,130 @@ class ArchiveTestCase(TestCase):
 
         signals.item_duplicate.disconnect(duplicate_handler_mock)
         signals.item_duplicated.disconnect(duplicated_handler_mock)
+
+    def test_highlight_query(self):
+        source_query = {
+            "query": {
+                "filtered": {"query": {"query_string": {"query": "TEST", "lenient": True, "default_operator": "AND"}}}
+            }
+        }
+
+        req = ParsedRequest()
+        req.args = {"source": json.dumps(source_query)}
+        req.args = ImmutableMultiDict(req.args)
+
+        archive_service = superdesk.get_resource_service("archive")
+        req = archive_service._get_highlight_query(req)
+
+        args = getattr(req, "args", {})
+        source = json.loads(args.get("source")) if args.get("source") else {"query": {"filtered": {}}}
+
+        self.assertEqual(len(source), 2)
+        self.assertIn("query", source)
+        self.assertIn("highlight", source)
+        self.assertIn("fields", source["highlight"])
+        self.assertEqual(
+            ["body_html", "body_footer", "headline", "slugline", "abstract"], list(source["highlight"]["fields"].keys())
+        )
+
+    async def test_get_expired_items(self):
+        now = utcnow()
+        items = []
+        for i in range(1000):
+            items.append(
+                {
+                    "guid": generate_guid(type=GUID_TAG),
+                    "type": "text",
+                    "expiry": now - timedelta(days=1),
+                    "task": {"desk": "foo"},
+                    "state": "published",
+                }
+            )
+
+        service = superdesk.get_resource_service("archive")
+        await service.create_async(items)
+
+        counter = 0
+        async for _items in service.get_expired_items(now):
+            counter += len(_items)
+
+        assert 1000 == counter
+
+        counter = 0
+        ids = sorted([item["guid"] for item in items])
+        last_id = ids[499]
+        async for _items in service.get_expired_items(now, last_id=last_id):
+            counter += len(_items)
+
+        assert 500 == counter
+
+    async def test_republished_associated_item_datetime(self):
+        """
+        Check rescheduled item and its associated item has same published_schedule date time
+        """
+        archive_service = superdesk.get_resource_service("archive")
+        publish_service = superdesk.get_resource_service("archive_publish")
+        item = {
+            "_id": "foo",
+            "guid": "foo",
+            "unique_name": "foo",
+            "type": "text",
+            "state": CONTENT_STATE.PROGRESS,
+            "_current_version": 1,
+            "associations": {
+                "featuremedia": {
+                    "_id": "foo_img",
+                    "guid": "foo_img",
+                    "unique_name": "foo_img",
+                    "type": "picture",
+                }
+            },
+        }
+        await archive_service.create_async([item])
+        feature_item = {
+            "_id": "foo_img",
+            "guid": "foo_img",
+            "unique_name": "foo_img",
+            "type": "picture",
+            "state": CONTENT_STATE.PROGRESS,
+            "_current_version": 1,
+        }
+        await archive_service.create_async([feature_item])
+        await publish_service.patch_async(
+            "foo", {"body_html": "original", "headline": "test", "publish_schedule": NOW + timedelta(minutes=60)}
+        )
+        created_item = await publish_service.find_one_async(None, _id="foo")
+
+        self.assertEqual(created_item[PUBLISH_SCHEDULE], NOW + timedelta(minutes=60))
+        self.assertEqual(created_item["state"], CONTENT_STATE.SCHEDULED)
+
+        associate_item = created_item["associations"]["featuremedia"]
+
+        self.assertEqual(associate_item[PUBLISH_SCHEDULE], NOW + timedelta(minutes=60))
+        self.assertEqual(
+            associate_item[SCHEDULE_SETTINGS], {"utc_publish_schedule": NOW + timedelta(minutes=60), "time_zone": None}
+        )
+        self.assertEqual(associate_item["state"], CONTENT_STATE.SCHEDULED)
+
+        # De-scheduled an item
+        await archive_service.patch_async("foo", {"publish_schedule": None})
+        descheduled_item = await archive_service.find_one_async(None, _id="foo")
+        self.assertEqual(descheduled_item["operation"], "deschedule")
+        self.assertEqual(descheduled_item["state"], CONTENT_STATE.PROGRESS)
+        self.assertEqual(descheduled_item["associations"]["featuremedia"][SCHEDULE_SETTINGS], {})
+        self.assertEqual(descheduled_item["associations"]["featuremedia"][PUBLISH_SCHEDULE], None)
+
+        # resheduled an item
+        await publish_service.patch_async("foo", {"publish_schedule": NOW + timedelta(minutes=100)})
+        rescheduled_item = await publish_service.find_one_async(None, _id="foo")
+        self.assertEqual(rescheduled_item[PUBLISH_SCHEDULE], NOW + timedelta(minutes=100))
+        self.assertEqual(rescheduled_item["state"], CONTENT_STATE.SCHEDULED)
+
+        corrected_associate_item = rescheduled_item["associations"]["featuremedia"]
+
+        self.assertEqual(corrected_associate_item[PUBLISH_SCHEDULE], NOW + timedelta(minutes=100))
+        self.assertEqual(
+            corrected_associate_item[SCHEDULE_SETTINGS],
+            {"utc_publish_schedule": NOW + timedelta(minutes=100), "time_zone": None},
+        )
+        self.assertEqual(corrected_associate_item["state"], CONTENT_STATE.SCHEDULED)

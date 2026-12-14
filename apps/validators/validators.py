@@ -8,10 +8,11 @@
 # AUTHORS and LICENSE files distributed with this source code, or
 # at https://www.sourcefabric.org/superdesk/license
 
-import superdesk
+from superdesk.resource import Resource
+from superdesk.eve_async import AsyncBaseService
 
 
-class ValidatorsResource(superdesk.Resource):
+class ValidatorsResource(Resource):
     schema = {
         "_id": {"type": "string", "required": True, "unique": True},
         "act": {"type": "string", "required": True},
@@ -23,11 +24,12 @@ class ValidatorsResource(superdesk.Resource):
             "schema": {},
             "allow_unknown": True,
         },
+        "init_version": {"type": "integer"},
     }
 
     resource_methods = ["POST"]
     item_methods = []
 
 
-class ValidatorsService(superdesk.Service):
+class ValidatorsService(AsyncBaseService):
     pass

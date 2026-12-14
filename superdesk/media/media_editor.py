@@ -9,20 +9,101 @@
 # at https://www.sourcefabric.org/superdesk/license
 
 
-from superdesk.resource import Resource, not_analyzed
-from superdesk.services import BaseService
-from superdesk.media.renditions import generate_renditions, get_renditions_spec
+from superdesk.eve_async.service import AsyncBaseService
+from superdesk.resource_fields import ID_FIELD
+from superdesk.resource import Resource
+from superdesk.media.renditions import generate_renditions, get_renditions_spec_async
+from superdesk.celery_app.task_result import AsyncTaskResult
 from superdesk import get_resource_service
 from superdesk import errors
-from flask import current_app
+from superdesk.core import get_current_app
+
 from PIL import Image, ImageEnhance
 from io import BytesIO
-from eve.utils import config
 import os.path
 import uuid
 import logging
+from celery import shared_task
 
 logger = logging.getLogger(__name__)
+
+
+def transform(im, operation):
+    """Apply image transformation
+
+    :param Image im: image to transform
+    :param str operation: name of the operation to do
+    :param param: parameters of the operation
+    :return Image: resulting image
+    """
+    operation_type = operation[0]
+    param = operation[1]
+
+    if operation_type == "rotate":
+        return im.rotate(int(param), expand=1)
+
+    elif operation_type == "flip":
+        if param in ("vertical", "both"):
+            im = im.transpose(Image.FLIP_TOP_BOTTOM)
+        if param in ("horizontal", "both"):
+            im = im.transpose(Image.FLIP_LEFT_RIGHT)
+        return im
+
+    elif operation_type == "brightness":
+        return ImageEnhance.Brightness(im).enhance(float(param))
+
+    elif operation_type == "contrast":
+        return ImageEnhance.Contrast(im).enhance(float(param))
+
+    elif operation_type == "grayscale":
+        return im.convert("L")
+
+    elif operation_type == "saturation":
+        return ImageEnhance.Color(im).enhance(float(param))
+
+    logger.warning("unhandled operation: {operation} {param}".format(operation=operation_type, param=param))
+
+    return im
+
+
+@shared_task(store_async_result=True)
+async def perform_operations_in_celery(rendition: dict, operations: list[tuple[str, str | int | float]]):
+    app = get_current_app()
+    media_id = rendition["media"]
+    media_file = await app.media.get_async(media_id)
+    media_buf = await media_file.to_buffer_sync()
+    out = im = Image.open(media_buf)
+
+    # we apply all requested operations on original media
+    for operation in operations:
+        try:
+            out = transform(out, operation)
+        except ValueError:
+            # if the operation can't be applied just ignore it
+            logger.warning(
+                "failed to apply operation: {operation} {param} for media {id}".format(
+                    operation=operation[0], param=operation[1], id=media_id
+                )
+            )
+
+    buf = BytesIO()
+    out.save(buf, format=im.format)
+
+    # we set metadata
+    buf.seek(0)
+    content_type = rendition["mimetype"]
+    ext = os.path.splitext(rendition["href"])[1]
+    filename = str(uuid.uuid4()) + ext
+
+    # and save transformed media in database
+    media_id = await app.media.put_async(buf, filename=filename, content_type=content_type)
+    buf.seek(0)
+
+    renditions = generate_renditions(
+        buf, media_id, [], "image", content_type, await get_renditions_spec_async(), app.media.url_for_media
+    )
+
+    return renditions
 
 
 class MediaEditorResource(Resource):
@@ -34,7 +115,7 @@ class MediaEditorResource(Resource):
             "type": "dict",
         },
         "edit": {
-            "type": "dict",
+            "type": "list",
             "required": True,
         },
         "renditions": {
@@ -47,44 +128,10 @@ class MediaEditorResource(Resource):
     privileges = {"POST": "archive"}
 
 
-class MediaEditorService(BaseService):
+class MediaEditorService(AsyncBaseService):
     """Service givin metadata on backend itself"""
 
-    def transform(self, im, operation, param):
-        """Apply image transformation
-
-        :param Image im: image to transform
-        :param str operation: name of the operation to do
-        :param param: parameters of the operation
-        :return Image: resulting image
-        """
-        if operation == "rotate":
-            return im.rotate(int(param), expand=1)
-
-        elif operation == "flip":
-            if param in ("vertical", "both"):
-                im = im.transpose(Image.FLIP_TOP_BOTTOM)
-            if param in ("horizontal", "both"):
-                im = im.transpose(Image.FLIP_LEFT_RIGHT)
-            return im
-
-        elif operation == "brightness":
-            return ImageEnhance.Brightness(im).enhance(float(param))
-
-        elif operation == "contrast":
-            return ImageEnhance.Contrast(im).enhance(float(param))
-
-        elif operation == "grayscale":
-            return im.convert("L")
-
-        elif operation == "saturation":
-            return ImageEnhance.Color(im).enhance(float(param))
-
-        logger.warning("unhandled operation: {operation} {param}".format(operation=operation, param=param))
-
-        return im
-
-    def create(self, docs):
+    async def create_async(self, docs: list[dict], **kwargs) -> list:
         """Apply transformation requested in 'edit'"""
         ids = []
         archive = get_resource_service("archive")
@@ -97,47 +144,21 @@ class MediaEditorService(BaseService):
                 except KeyError:
                     raise errors.SuperdeskApiError.badRequestError("either item or item_id must be specified")
             else:
-                item_id = item[config.ID_FIELD]
+                item_id = item[ID_FIELD]
 
             if item is None and item_id:
-                item = next(archive.find({"_id": item_id}))
+                try:
+                    item = await (await archive.find_async({"_id": item_id})).next()
+                except StopAsyncIteration:
+                    item = None
             edit = doc.pop("edit")
 
             # now we retrieve and load current original media
             rendition = item["renditions"]["original"]
-            media_id = rendition["media"]
-            media = current_app.media.get(media_id)
-            out = im = Image.open(media)
-
-            # we apply all requested operations on original media
-            for operation, param in edit.items():
-                try:
-                    out = self.transform(out, operation, param)
-                except ValueError:
-                    # if the operation can't be applied just ignore it
-                    logger.warning(
-                        "failed to apply operation: {operation} {param} for media {id}".format(
-                            operation=operation, param=param, id=media_id
-                        )
-                    )
-            buf = BytesIO()
-            out.save(buf, format=im.format)
-
-            # we set metadata
-            buf.seek(0)
-            content_type = rendition["mimetype"]
-            ext = os.path.splitext(rendition["href"])[1]
-            filename = str(uuid.uuid4()) + ext
-
-            # and save transformed media in database
-            media_id = current_app.media.put(buf, filename=filename, content_type=content_type)
-
-            # now we recreate other renditions based on transformed original media
-            buf.seek(0)
-            renditions = generate_renditions(
-                buf, media_id, [], "image", content_type, get_renditions_spec(), current_app.media.url_for_media
+            edit_result: AsyncTaskResult[dict] | dict = await perform_operations_in_celery.delay(rendition, edit)
+            renditions = (
+                await edit_result.get_result_async() if isinstance(edit_result, AsyncTaskResult) else edit_result
             )
-
             ids.append(item_id)
             doc["renditions"] = renditions
 

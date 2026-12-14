@@ -156,6 +156,7 @@ Feature: Archive history
       {"update": {"_id": "#REWRITE_ID#", "type": "text", "headline": "test",
       "_current_version": 3, "state": "submitted", "priority": 2}}
       """
+      Then we get OK response
       When we get "/archive_history?where=item_id==%22#REWRITE_ID#%22"
       Then we get list with 5 items
       """
@@ -210,7 +211,8 @@ Feature: Archive history
       {
         "name":"Channel 3","media_type":"media", "subscriber_type": "wire", "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
         "products": ["#products._id#"],
-        "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
+        "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}],
+        "is_active": true
       }
       """
       And we publish "#archive._id#" with "publish" type and "published" state
@@ -369,17 +371,17 @@ Feature: Archive history
         """
 		When we post to "marked_for_highlights"
 		"""
-		[{"highlights": "#highlights._id#", "marked_item": "#archive._id#"}]
+		[{"highlights": ["#highlights._id#"], "marked_item": "#archive._id#"}]
 		"""
 		Then we get new resource
         """
-        {"highlights": "#highlights._id#", "marked_item": "#archive._id#"}
+        {"highlights": ["#highlights._id#"], "marked_item": "#archive._id#"}
         """
         When we get "archive"
         Then we get list with 1 items
         """
         {"_items": [{"headline": "test", "highlights": ["#highlights._id#"],
-                    "_updated": "#archive._updated#", "_etag": "#archive._etag#"}]}
+                     "_etag": "#archive._etag#"}]}
         """
         When we get "/archive_history?where=item_id==%22#archive._id#%22"
         Then we get list with 2 items
@@ -391,12 +393,12 @@ Feature: Archive history
         """
         When we post to "marked_for_highlights"
         """
-        [{"highlights": "#highlights._id#", "marked_item": "#archive._id#"}]
+        [{"highlights": ["#highlights._id#"], "marked_item": "#archive._id#"}]
         """
         And we get "archive"
         Then we get list with 1 items
         """
-        {"_items": [{"highlights": [], "_updated": "#archive._updated#", "_etag": "#archive._etag#"}]}
+        {"_items": [{"highlights": [], "_etag": "#archive._etag#"}]}
         """
         When we get "/archive_history?where=item_id==%22#archive._id#%22"
         Then we get list with 3 items
@@ -481,8 +483,9 @@ Feature: Archive history
     And "subscribers"
       """
       [{
-        "_id": "sub-1",
+        "_id": "270340ef1d41c89b50716da0",
         "name":"Channel 3",
+        "is_active": true,
         "media_type":"media",
         "subscriber_type": "wire",
         "sequence_num_settings":{"min" : 1, "max" : 10},
@@ -508,8 +511,8 @@ Feature: Archive history
     """
     {
       "_items": [
-        {"state": "pending", "content_type": "text",
-        "subscriber_id": "sub-1", "item_id": "123", "item_version": 4}
+        {"state": "success", "content_type": "text",
+        "subscriber_id": "270340ef1d41c89b50716da0", "item_id": "123", "item_version": 4}
       ]
     }
     """
@@ -518,6 +521,7 @@ Feature: Archive history
     {
         "name":"Channel 10",
         "media_type":"media",
+        "is_active": true,
         "subscriber_type": "wire",
         "sequence_num_settings":{"min" : 1, "max" : 10},
         "email": "test@test.com",
@@ -750,6 +754,7 @@ Feature: Archive history
         "rules": [
           {
             "name": "Finance Rule 1",
+            "handler": "desk_fetch_publish",
             "filter": null,
             "actions": {
               "fetch": [{"desk": "#desks._id#", "stage": "#desks.incoming_stage#"}],

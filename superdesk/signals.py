@@ -10,21 +10,33 @@
 
 import blinker
 
+from .core.signals import AsyncSignal
+
+# TODO-ASYNC: Support async signals
+
 __all__ = [
     "item_create",
     "item_publish",
     "item_published",
+    "item_published_async",
     "item_update",
+    "item_update_async",
     "item_updated",
     "item_fetched",
     "item_move",
+    "item_move_async",
     "item_moved",
     "item_rewrite",
+    "item_rewrite_async",
     "item_validate",
     "item_routed",
     "item_duplicate",
+    "item_duplicate_async",
     "item_duplicated",
+    "item_duplicated_async",
     "archived_item_removed",
+    "item_resend",
+    "item_resent",
 ]
 
 signals = blinker.Namespace()
@@ -44,12 +56,15 @@ item_create = signals.signal("item:create")
 #: :param sender: PublishService
 #: :param item: item to publish
 item_publish = signals.signal("item:publish")
+item_publish_async = AsyncSignal[dict, dict]("item:publish")
 
 #: Sent when item is published.
 #:
 #: :param sender: PublishService
 #: :param item: published item
+#: :param after_scheduled: ``True`` if signal raised after publish scheduled, ``False`` otherwise
 item_published = signals.signal("item:published")
+item_published_async = AsyncSignal[dict, bool]("item:published")
 
 #: Sent before new version is saved.
 #:
@@ -57,6 +72,7 @@ item_published = signals.signal("item:published")
 #: :param updates: changes to be saved
 #: :param original: original item version
 item_update = signals.signal("item:update")
+item_update_async = AsyncSignal[dict, dict]("item:update")
 
 #: Sent after new version is saved.
 #:
@@ -84,6 +100,7 @@ item_fetched = signals.signal("item:fetched")
 #: :param item: item after moving
 #: :param original: item before moving
 item_move = signals.signal("item:move")
+item_move_async = AsyncSignal[dict, dict]("item:move")
 
 #: Sent after item is moved to different desk/stage.
 #:
@@ -103,6 +120,7 @@ item_moved = signals.signal("item:moved")
 #: :param item: new item update
 #: :param original: original item
 item_rewrite = signals.signal("item:rewrite")
+item_rewrite_async = AsyncSignal[dict, dict]("item:rewrite")
 
 
 #: Validate item
@@ -138,6 +156,7 @@ item_routed = signals.signal("item:routed")
 #: :param original: original item
 #: :param operation: operation
 item_duplicate = signals.signal("item:duplicate")
+item_duplicate_async = AsyncSignal[dict, dict, str]("item:duplicate")
 
 
 #: Sent after item is duplicated
@@ -149,6 +168,7 @@ item_duplicate = signals.signal("item:duplicate")
 #: :param original: original item
 #: :param operation: operation
 item_duplicated = signals.signal("item:duplicated")
+item_duplicated_async = AsyncSignal[dict, dict, str]("item:duplicate")
 
 
 #: Sent then item is removed from archived
@@ -158,6 +178,22 @@ item_duplicated = signals.signal("item:duplicated")
 #: :param sender: archived service
 #: :param item: item being removed from archived
 archived_item_removed = signals.signal("archived:removed")
+
+#: Sent before item is resent
+#:
+#: ..versionadded: 2.3.8
+#:
+#: :param sender: ResendService
+#: :param item: item being resent
+item_resend = signals.signal("item:resend")
+
+#: Sent after item is resent
+#:
+#: ..versionadded: 2.3.8
+#:
+#: :param sender: ResendService
+#: :param item: item that was resent
+item_resent = signals.signal("item:resent")
 
 
 def connect(signal, subscriber):

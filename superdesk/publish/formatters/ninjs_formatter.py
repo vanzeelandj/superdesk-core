@@ -29,18 +29,21 @@
 """
 
 
+import re
 import json
 import superdesk
 import logging
-import re
-from typing import Tuple
 
-from flask import current_app as app
-from eve.utils import config
+from typing import List, Literal, Sequence, Tuple, TypedDict
+
+from superdesk.core import get_app_config
+from superdesk.resource_fields import VERSION
 from superdesk.publish.formatters import Formatter
 from superdesk.errors import FormatterError
 from superdesk.metadata.item import ITEM_TYPE, CONTENT_TYPE, EMBARGO, GUID_FIELD, ASSOCIATIONS
 from superdesk.metadata.packages import RESIDREF, GROUP_ID, GROUPS, ROOT_GROUP, REFS
+from superdesk.metadata.utils import generate_urn
+from superdesk.types import Item
 from superdesk.utils import json_serialize_datetime_objectId
 from superdesk.media.renditions import get_renditions_spec
 from superdesk.vocabularies import is_related_content
@@ -48,6 +51,7 @@ from apps.archive.common import get_utc_schedule
 from superdesk import text_utils
 from superdesk.attachments import get_attachment_public_url
 from collections import OrderedDict
+from superdesk.publish_async.utils import generate_sequence_number
 
 logger = logging.getLogger(__name__)
 # this regex match the way custom media fields are put in associations (i.e. how the key
@@ -55,6 +59,35 @@ logger = logging.getLogger(__name__)
 # instances in production.
 MEDIA_FIELD_RE = re.compile(r"(?P<field_id>\S+)--(?P<version>\d+)$")
 EXTRA_ITEMS = "extra_items"
+
+SCHEME_MAP = {
+    "sig": "http://cv.iptc.org/newscodes/signal/",
+}
+
+
+class QCode(TypedDict):
+    name: str
+    qcode: str
+
+
+class NinjsAuthorMandatory(TypedDict):
+    code: str
+    name: str
+    role: str
+    biography: str
+
+
+class NinjsAuthor(NinjsAuthorMandatory, total=False):
+    uri: str
+    email: str
+    twitter: str
+    facebook: str
+    instagram: str
+    avatar_url: str
+    jobtitle: QCode
+
+
+AuthorFields = Literal["email", "twitter", "facebook", "instagram"]
 
 
 def filter_empty_vals(data):
@@ -97,6 +130,9 @@ class NINJSFormatter(Formatter):
     and ``type``. In the latest case the items are sent separately before the package item.
     """
 
+    type = "ninjs"
+    name = "NINJS"
+
     direct_copy_properties: Tuple[str, ...] = (
         "versioncreated",
         "usageterms",
@@ -130,25 +166,28 @@ class NINJSFormatter(Formatter):
         }
     )
 
+    author_user_fields: Sequence[AuthorFields] = ("facebook", "twitter", "instagram")
+
     def __init__(self):
-        self.format_type = "ninjs"
         self.can_preview = True
         self.can_export = True
-        self.internal_renditions = ["original"]
+        self.internal_renditions = get_app_config("NINJS_COMMON_RENDITIONS", []) + ["original"]
 
-    def format(self, article, subscriber, codes=None):
+    async def format(
+        self, article: dict, subscriber: dict | None, codes: list | None = None
+    ) -> list[tuple[int, str] | dict]:
         try:
-            pub_seq_num = superdesk.get_resource_service("subscribers").generate_sequence_number(subscriber)
+            pub_seq_num = await generate_sequence_number(subscriber)
 
-            ninjs = self._transform_to_ninjs(article, subscriber)
+            ninjs = await self._transform_to_ninjs(article, subscriber)
             return [(pub_seq_num, json.dumps(ninjs, default=json_serialize_datetime_objectId))]
         except Exception as ex:
-            raise FormatterError.ninjsFormatterError(ex, subscriber)
+            raise await FormatterError.ninjsFormatterError(ex, subscriber).send_notifications()
 
-    def _transform_to_ninjs(self, article, subscriber, recursive=True):
+    async def _transform_to_ninjs(self, article, subscriber, recursive=True) -> dict:
         ninjs = {
             "guid": article.get(GUID_FIELD, article.get("uri")),
-            "version": str(article.get(config.VERSION, 1)),
+            "version": str(article.get(VERSION, 1)),
             "type": self._get_type(article),
         }
 
@@ -184,14 +223,12 @@ class NINJSFormatter(Formatter):
         extra_items = None
         if recursive:
             if article[ITEM_TYPE] == CONTENT_TYPE.COMPOSITE:
-                ninjs[ASSOCIATIONS] = self._get_associations(article, subscriber)
-                if article.get(ASSOCIATIONS):
-                    associations, extra_items = self._format_related(article, subscriber)
-                    ninjs[ASSOCIATIONS].update(associations)
-            elif article.get(ASSOCIATIONS):
-                ninjs[ASSOCIATIONS], extra_items = self._format_related(article, subscriber)
+                ninjs[ASSOCIATIONS] = await self._get_groups(article, subscriber)
+            if article.get(ASSOCIATIONS):
+                associations, extra_items = await self._format_related(article, subscriber)
+                ninjs.setdefault(ASSOCIATIONS, {}).update(associations)
         elif article.get(ASSOCIATIONS) and recursive:
-            ninjs[ASSOCIATIONS], extra_items = self._format_related(article, subscriber)
+            ninjs[ASSOCIATIONS], extra_items = await self._format_related(article, subscriber)
         if extra_items:
             ninjs.setdefault(EXTRA_ITEMS, {}).update(extra_items)
 
@@ -199,7 +236,9 @@ class NINJSFormatter(Formatter):
             ninjs["embargoed"] = article["embargoed"].isoformat()
 
         if article.get(EMBARGO):  # embargo set in superdesk overrides ingested one
-            ninjs["embargoed"] = get_utc_schedule(article, EMBARGO).isoformat()
+            utc_embargo = get_utc_schedule(article, EMBARGO)
+            if utc_embargo:
+                ninjs["embargoed"] = utc_embargo.isoformat()
 
         if article.get("priority"):
             ninjs["priority"] = article["priority"]
@@ -220,12 +259,16 @@ class NINJSFormatter(Formatter):
             ninjs["order"] = article["order"]
 
         # SDPA-317
-        if "abstract" in article:
-            abstract = article.get("abstract", "")
-            ninjs["description_html"] = abstract
-            ninjs["description_text"] = text_utils.get_text(abstract)
+        if article.get("abstract"):
+            ninjs["description_html"] = article["abstract"]
+            ninjs["description_text"] = text_utils.get_text(article["abstract"])
         elif article.get("description_text"):
-            ninjs["description_text"] = article.get("description_text")
+            ninjs["description_text"] = article["description_text"]
+            ninjs["description_html"] = article.get("description_html") or "<p>{}</p>".format(
+                article["description_text"]
+            )
+        elif "abstract" in article:  # BC
+            ninjs["description_text"] = ninjs["description_html"] = ""
 
         if article.get("company_codes"):
             ninjs["organisation"] = [
@@ -243,6 +286,7 @@ class NINJSFormatter(Formatter):
             ninjs["evolvedfrom"] = article["rewrite_of"]
 
         if not ninjs.get("copyrightholder") and not ninjs.get("copyrightnotice") and not ninjs.get("usageterms"):
+            # TODO-ASYNC[vocabularies]: Use VocabulariesService async service where when upgrading this module
             ninjs.update(superdesk.get_resource_service("vocabularies").get_rightsinfo(article))
 
         if article.get("genre"):
@@ -251,8 +295,11 @@ class NINJSFormatter(Formatter):
         if article.get("flags", {}).get("marked_for_legal"):
             ninjs["signal"] = self._format_signal_cwarn()
 
+        if article.get("signal"):
+            ninjs.setdefault("signal", []).extend([self._format_signal(signal) for signal in article["signal"]])
+
         if article.get("attachments"):
-            ninjs["attachments"] = self._format_attachments(article)
+            ninjs["attachments"] = await self._format_attachments(article)
 
         if ninjs["type"] == CONTENT_TYPE.TEXT and ("body_html" in ninjs or "body_text" in ninjs):
             if "body_html" in ninjs:
@@ -275,6 +322,13 @@ class NINJSFormatter(Formatter):
         if (article.get("schedule_settings") or {}).get("utc_publish_schedule"):
             ninjs["publish_schedule"] = article["schedule_settings"]["utc_publish_schedule"]
 
+        # set description for custom embed field
+        if article.get("extra"):
+            ninjs["extra"] = article["extra"]
+            for key, value in ninjs["extra"].items():
+                if isinstance(value, dict) and "embed" in value:
+                    value.setdefault("description", "")
+
         return ninjs
 
     def _generate_renditions(self, article):
@@ -290,14 +344,14 @@ class NINJSFormatter(Formatter):
         return renditions
 
     def can_format(self, format_type, article):
-        return format_type == self.format_type
+        return format_type == self.type
 
     def _get_type(self, article):
         if article[ITEM_TYPE] == CONTENT_TYPE.PREFORMATTED:
             return CONTENT_TYPE.TEXT
         return article[ITEM_TYPE]
 
-    def _get_associations(self, article, subscriber):
+    async def _get_groups(self, article, subscriber):
         """Create associations dict for package groups."""
         associations = dict()
         for group in article.get(GROUPS, []):
@@ -313,7 +367,7 @@ class NINJSFormatter(Formatter):
                     if "label" in ref:
                         item["label"] = ref.get("label")
                     if ref.get("package_item"):
-                        item.update(self._transform_to_ninjs(ref["package_item"], subscriber, recursive=False))
+                        item.update(await self._transform_to_ninjs(ref["package_item"], subscriber, recursive=False))
                     group_items.append(item)
             if len(group_items) == 1:
                 associations[group[GROUP_ID]] = group_items[0]
@@ -322,13 +376,13 @@ class NINJSFormatter(Formatter):
                     associations[group[GROUP_ID] + "-" + str(index)] = group_items[index]
         return associations
 
-    def _format_related(self, article, subscriber):
+    async def _format_related(self, article, subscriber):
         """Format all associated items for simple items (not packages)."""
         associations = OrderedDict()
         extra_items = {}
         media = {}
-        content_profile = None
         archive_service = superdesk.get_resource_service("archive")
+        schema = superdesk.get_resource_service("content_types").get_schema(article) or {}
 
         article_associations = OrderedDict(
             sorted(article.get(ASSOCIATIONS, {}).items(), key=lambda itm: (itm[1] or {}).get("order", 1))
@@ -337,11 +391,11 @@ class NINJSFormatter(Formatter):
         for key, item in article_associations.items():
             if item:
                 if is_related_content(key) and "_type" not in item:
-                    orig_item = archive_service.find_one(req=None, _id=item["_id"])
+                    orig_item = await archive_service.find_one_async(req=None, _id=item["_id"])
                     orig_item["order"] = item.get("order", 1)
                     item = orig_item.copy()
 
-                item = self._transform_to_ninjs(item, subscriber, recursive=False)
+                item = await self._transform_to_ninjs(item, subscriber, recursive=False)
 
                 # Keep original POI and get rid of all other POI.
                 renditions = item.get("renditions")
@@ -350,28 +404,21 @@ class NINJSFormatter(Formatter):
                         if rendition != "original" and renditions.get(rendition, {}).get("poi"):
                             renditions[rendition].pop("poi", None)
 
-                associations[key] = item  # all items should stay in associations
                 match = MEDIA_FIELD_RE.match(key)
                 if match:
                     # item id seems to be build from a custom id
                     # we now check content profile to see if it correspond to a custom field
-                    if content_profile is None:
-                        try:
-                            profile = article["profile"]
-                        except KeyError:
-                            logger.warning("missing profile in article (guid: {guid})".format(guid=article.get("guid")))
-                            content_profile = {"schema": {}}
-                        else:
-                            content_profile = superdesk.get_resource_service("content_types").find_one(
-                                _id=profile, req=None
-                            )
                     field_id = match.group("field_id")
-                    schema = content_profile["schema"].get(field_id, {})
-                    if schema.get("type") == "media" or schema.get("type") == "related_content":
+                    field_schema = schema.get(field_id)
+                    if field_schema and field_schema.get("type") in ("media", "related_content"):
                         # we want custom media fields in "extra_items", cf. SDESK-2955
                         version = match.group("version")
                         media.setdefault(field_id, []).append((version, item))
-                        extra_items[field_id] = {"type": schema.get("type")}
+                        extra_items[field_id] = {"type": field_schema.get("type")}
+                    order = item.get("order", match.group("version"))
+                    key = f"{field_id}--{order}"  # set keys according to order value
+
+                associations[key] = item  # all items should stay in associations
 
         if media:
             # we have custom media fields, we now order them
@@ -432,11 +479,15 @@ class NINJSFormatter(Formatter):
                 continue
             formatted[field] = rendition[field]
             if field in ("width", "height"):
-                formatted[field] = int(rendition[field])
+                if rendition.get(field):
+                    formatted[field] = int(rendition[field])
+                else:
+                    formatted.pop(field, None)
         return formatted
 
     def _format_place(self, article):
         vocabularies_service = superdesk.get_resource_service("vocabularies")
+        # TODO-ASYNC[vocabularies]: Use VocabulariesService async service where when upgrading this module
         locator_map = vocabularies_service.find_one(req=None, _id="locators")
         if locator_map and "items" in locator_map:
             locator_map["items"] = vocabularies_service.get_locale_vocabulary(
@@ -452,6 +503,7 @@ class NINJSFormatter(Formatter):
                         or locators[0].get("country")
                         or locators[0].get("world_region")
                         or locators[0].get("group")
+                        or locators[0].get("name")
                     )
             return item.get("name")
 
@@ -460,19 +512,17 @@ class NINJSFormatter(Formatter):
             if item.get("scheme") == "geonames":
                 places.append(self._format_geonames(item))
             else:
-                if config.NINJS_PLACE_EXTENDED:
+                if get_app_config("NINJS_PLACE_EXTENDED"):
                     place = {}
                     for key in item.keys():
                         if item.get(key):
                             if key == "qcode":
                                 place["code"] = item.get(key)
-                            elif key == "name":
-                                if get_label(item) is not None:
-                                    place["name"] = get_label(item)
-                                else:
-                                    place["name"] = item.get(key)
                             else:
                                 place[key] = item.get(key)
+                    label = get_label(item)
+                    if label is not None:
+                        place["name"] = label
                 else:
                     place = {"name": get_label(item), "code": item.get("qcode")}
                 places.append(place)
@@ -480,7 +530,7 @@ class NINJSFormatter(Formatter):
 
     def _format_geonames(self, place):
         fields = ["scheme", "code", "name"]
-        if app.config.get("NINJS_PLACE_EXTENDED"):
+        if get_app_config("NINJS_PLACE_EXTENDED"):
             fields.extend(
                 [
                     "state",
@@ -490,7 +540,7 @@ class NINJSFormatter(Formatter):
                 ]
             )
         geo = {k: v for k, v in place.items() if k in fields}
-        if app.config.get("NINJS_PLACE_EXTENDED") and place.get("location"):
+        if get_app_config("NINJS_PLACE_EXTENDED") and place.get("location"):
             geo["geometry_point"] = {
                 "type": "Point",
                 "coordinates": [place["location"].get("lat"), place["location"].get("lon")],
@@ -501,14 +551,14 @@ class NINJSFormatter(Formatter):
         return superdesk.get_resource_service("content_types").get_output_name(profile)
 
     def _format_signal_cwarn(self):
-        return [{"name": "Content Warning", "code": "cwarn", "scheme": "http://cv.iptc.org/newscodes/signal/"}]
+        return [{"name": "Content Warning", "code": "cwarn", "scheme": SCHEME_MAP["sig"]}]
 
-    def _format_attachments(self, article):
+    async def _format_attachments(self, article):
         output = []
         attachments_service = superdesk.get_resource_service("attachments")
         for attachment_ref in article["attachments"]:
-            attachment = attachments_service.find_one(req=None, _id=attachment_ref["attachment"])
-            href = get_attachment_public_url(attachment)
+            attachment = await attachments_service.find_one_async(req=None, _id=attachment_ref["attachment"])
+            href = await get_attachment_public_url(attachment)
             if href:
                 # If we get a href, the attachment is available for subscriber consumption
                 output.append(
@@ -525,63 +575,82 @@ class NINJSFormatter(Formatter):
                 )
         return output
 
-    def _format_authors(self, article):
+    def _format_authors(self, article: Item) -> List[NinjsAuthor]:
+        # TODO-ASYNC[users]: Upgrade this to async when updating this module
         users_service = superdesk.get_resource_service("users")
         vocabularies_service = superdesk.get_resource_service("vocabularies")
+        # TODO-ASYNC[vocabularies]: Use VocabulariesService async service where when upgrading this module
         job_titles_voc = vocabularies_service.find_one(None, _id="job_titles")
         if job_titles_voc and "items" in job_titles_voc:
             job_titles_voc["items"] = vocabularies_service.get_locale_vocabulary(
                 job_titles_voc.get("items"), article.get("language")
             )
+
         job_titles_map = {v["qcode"]: v["name"] for v in job_titles_voc["items"]} if job_titles_voc is not None else {}
 
         authors = []
-        for author in article["authors"]:
+        for author_ref in article["authors"]:
             try:
-                user_id = author["parent"]
+                user_id = author_ref["parent"]
             except KeyError:
                 # XXX: in some older items, parent may be missing, we try to find user with name in this case
                 try:
-                    user = next(users_service.find({"display_name": author["name"]}))
+                    user = next(users_service.find({"display_name": author_ref["name"]}))
                 except (StopIteration, KeyError):
                     logger.warning("unknown user")
-                    user = {}
+                    user = None
             else:
                 try:
                     user = next(users_service.find({"_id": user_id}))
                 except StopIteration:
                     logger.warning("unknown user: {user_id}".format(user_id=user_id))
-                    user = {}
+                    user = None
 
-            avatar_url = user.get("picture_url", author.get("avatar_url"))
-
-            author = {
-                "code": str(user.get("_id", author.get("name", ""))),
-                "name": user.get("display_name", author.get("name", "")),
-                "role": author.get("role", ""),
-                "biography": user.get("biography", author.get("biography", "")),
-            }
-
-            # include socials only if they are non-empty
-            socials = ("facebook", "twitter", "instagram")
-            for social in socials:
-                social_data = user.get(social, author.get(social, ""))
-                if social_data:
-                    author[social] = social_data
-
-            if avatar_url:
-                author["avatar_url"] = avatar_url
-
-            job_title_qcode = user.get("job_title")
-            if job_title_qcode is not None:
-                author["jobtitle"] = {"qcode": job_title_qcode, "name": job_titles_map.get(job_title_qcode, "")}
-
+            author = self._format_author(author_ref, user, job_titles_map=job_titles_map)
             authors.append(author)
         return authors
 
-    def export(self, item):
-        if self.can_format(self.format_type, item):
-            sequence, formatted_doc = self.format(item, {"_id": "0"}, None)[0]
+    def _format_author(self, author_ref, user, *, job_titles_map) -> NinjsAuthor:
+        if user is None:
+            user = {}
+
+        avatar_url = user.get("picture_url", author_ref.get("avatar_url"))
+
+        author: NinjsAuthor = {
+            "code": str(user.get("_id", author_ref.get("name", ""))),
+            "name": user.get("display_name", author_ref.get("name", "")),
+            "role": author_ref.get("role", ""),
+            "biography": user.get("biography", author_ref.get("biography", "")),
+        }
+
+        if user.get("_id"):
+            author["uri"] = generate_urn("user", user["_id"])
+
+        # copy user fields
+        for field in self.author_user_fields:
+            if user.get(field):
+                author[field] = user[field]
+
+        if avatar_url:
+            author["avatar_url"] = avatar_url
+
+        job_title_qcode = user.get("job_title")
+        if job_title_qcode is not None:
+            author["jobtitle"] = {"qcode": job_title_qcode, "name": job_titles_map.get(job_title_qcode, "")}
+
+        return author
+
+    def _format_signal(self, signal):
+        scheme, code = signal["qcode"].split(":")
+        return dict(
+            name=signal["name"],
+            code=code,
+            scheme=SCHEME_MAP.get(scheme) or scheme,
+        )
+
+    async def export(self, item):
+        if self.can_format(self.type, item):
+            sequence, formatted_doc = (await self.format(item, None, None))[0]
             return formatted_doc.replace("''", "'")
         else:
             raise Exception()
@@ -602,16 +671,15 @@ class NINJS2Formatter(NINJSFormatter):
 
     """
 
+    name = "NINJSv2"
+    type = "ninjs2"
+
     direct_copy_properties = NINJSFormatter.direct_copy_properties + (
         "rewrite_sequence",
         "rewrite_of",
     )
 
-    def __init__(self):
-        super().__init__()
-        self.format_type = "ninjs2"
-
-    def _transform_to_ninjs(self, article, subscriber, recursive=True):
-        ninjs = super()._transform_to_ninjs(article, subscriber, recursive)
+    async def _transform_to_ninjs(self, article, subscriber, recursive=True):
+        ninjs = await super()._transform_to_ninjs(article, subscriber, recursive)
         ninjs["version"] = str(article.get("correction_sequence", 1))
         return ninjs

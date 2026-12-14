@@ -11,10 +11,10 @@
 import superdesk
 
 from apps.archived.archived import ArchivedResource, ArchivedService
+from apps.archived.commands import UnarchiveItemCommand, cli_archived_unarchive  # noqa
 
 
 def init_app(app) -> None:
-
     endpoint_name = "archived"
     service = ArchivedService(endpoint_name, backend=superdesk.get_backend())
     ArchivedResource(endpoint_name, app=app, service=service)

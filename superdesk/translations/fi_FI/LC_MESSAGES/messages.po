@@ -1,0 +1,2463 @@
+# Translations template for Superdesk-Core.
+# Copyright (C) 2026 ORGANIZATION
+# This file is distributed under the same license as the Superdesk-Core
+# project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2026.
+# 
+# Translators:
+# Salla Salmela, 2025
+# Maija Paikkala, 2025
+# maiju.ylipiessa, 2025
+# 
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: Superdesk-Core 3.6.0.dev0\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2026-11-04 09:52+0100\n"
+"PO-Revision-Date: 2019-04-04 09:17+0000\n"
+"Last-Translator: maiju.ylipiessa, 2025\n"
+"Language-Team: Finnish (Finland) (https://app.transifex.com/sourcefabric/teams/6584/fi_FI/)\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+"Language: fi_FI\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: superdesk/activity.py:85
+msgid "Send notifications via email"
+msgstr "Lähetä ilmoitukset sähköpostilla"
+
+#: superdesk/activity.py:86 superdesk/activity.py:103
+msgid "notifications"
+msgstr "ilmoitukset"
+
+#: superdesk/activity.py:102
+msgid "Allow Desktop Notifications"
+msgstr "Salli tietokoneen ilmoitukset"
+
+#: superdesk/activity.py:114 superdesk/activity.py:137
+msgid "Can not determine user"
+msgstr ""
+
+#: superdesk/activity.py:142
+msgid "User is not in the notification list"
+msgstr ""
+
+#: superdesk/activity.py:146
+msgid "Can not set notification as read"
+msgstr ""
+
+#: superdesk/activity.py:152
+msgid "Can not set other users notification as read"
+msgstr ""
+
+#: superdesk/activity.py:156
+msgid "Can not update"
+msgstr ""
+
+#: superdesk/download.py:41 superdesk/upload.py:81
+msgid "File not found on media storage."
+msgstr ""
+
+#: superdesk/eve_backend.py:901 superdesk/eve_backend.py:917
+msgid "Can not remove from endpoint with a defined search"
+msgstr ""
+
+#: superdesk/internal_destinations.py:121
+msgid "Internal Destinations"
+msgstr ""
+
+#: superdesk/internal_destinations.py:122
+msgid "User can manage internal destinations."
+msgstr ""
+
+#: superdesk/resource_locking.py:35
+msgid "Resource is locked."
+msgstr ""
+
+#: superdesk/services.py:207
+msgid "Running `get_all_batch_elastic` without a sort is not supported"
+msgstr ""
+
+#: superdesk/eve_async/service.py:242 superdesk/services.py:337
+#, python-brace-format
+msgid "Uploaded file is invalid, Error occured:{}."
+msgstr ""
+
+#: superdesk/upload.py:92
+msgid "Provide required param: 'resource'."
+msgstr ""
+
+#: superdesk/upload.py:96
+msgid "You don't have permissions to upload JSON file."
+msgstr ""
+
+#: superdesk/upload.py:100
+msgid "Provide JSON file with key 'json_file'."
+msgstr ""
+
+#: superdesk/upload.py:115
+#, python-brace-format
+msgid "Invalid JSON file: {}."
+msgstr ""
+
+#: superdesk/media/renditions.py:125 superdesk/upload.py:234
+msgid "Generating renditions failed"
+msgstr ""
+
+#: superdesk/types/content_types.py:34 superdesk/validator.py:349
+msgid "Only 1 instance is allowed."
+msgstr ""
+
+#: superdesk/validator.py:357
+#, python-format
+msgid "Unknown scope %(name)s"
+msgstr ""
+
+#: apps/archive/archive.py:181 apps/archive/archive.py:918
+#: superdesk/archive_async/service.py:225
+#: superdesk/archive_async/service.py:1005
+msgid "Package doesn't support Public Service Announcements"
+msgstr ""
+
+#: apps/archive/archive.py:412 apps/archive/archive.py:912
+#: apps/duplication/archive_duplication.py:153
+#: apps/item_autosave/components/item_autosave.py:36
+#: superdesk/archive_async/service.py:473
+#: superdesk/archive_async/service.py:999
+msgid "The item was locked by another user"
+msgstr "Tämä kohde on lukittuna toisella käyttäjällä"
+
+#: apps/archive/archive.py:466 apps/archived/archived.py:220
+#: superdesk/archive_async/service.py:555
+#: superdesk/archived_async/service.py:159
+msgid "User does not have permissions to read the item."
+msgstr "Käyttäjällä ei ole oikeuksia lukea sisältöä."
+
+#: apps/archive/archive.py:484 superdesk/archive_async/service.py:578
+#, python-brace-format
+msgid "Invalid version {old_version}"
+msgstr "Virheellinen versio {old_version}"
+
+#: apps/archive/archive.py:488 superdesk/archive_async/service.py:582
+#, python-brace-format
+msgid "Invalid item id {item_id}"
+msgstr ""
+
+#: apps/archive/archive.py:492 superdesk/archive_async/service.py:586
+#, python-brace-format
+msgid "Invalid last version {last_version}"
+msgstr ""
+
+#: superdesk/archive_async/service.py:940
+msgid "An item can't have both Publish Schedule and Embargo"
+msgstr "Kohteella ei voi olla sekä embargoa että uloslähetysaikaa"
+
+#: apps/archive/archive.py:841 superdesk/archive_async/service.py:946
+msgid "Embargo cannot be earlier than now"
+msgstr "Embargo ei voi olla menneisyydessä"
+
+#: apps/archive/archive.py:844 superdesk/archive_async/service.py:949
+msgid "Rewrites doesn't support Embargo"
+msgstr ""
+
+#: apps/archive/archive.py:847 superdesk/archive_async/service.py:952
+msgid "Invalid Embargo"
+msgstr "Virheellinen embargo"
+
+#: apps/archive/archive.py:851 superdesk/archive_async/service.py:956
+msgid "A Package doesn't support Embargo"
+msgstr ""
+
+#: apps/archive/archive.py:915 superdesk/archive_async/service.py:1002
+msgid "Item isn't in a valid state to be updated."
+msgstr ""
+
+#: apps/archive/archive.py:926 superdesk/archive_async/service.py:1013
+msgid "Unauthorized to modify Unique Name"
+msgstr ""
+
+#: apps/archive/archive.py:934 superdesk/archive_async/service.py:1021
+msgid "Cannot change the genre for broadcast content."
+msgstr ""
+
+#: apps/archive/archive.py:948 superdesk/archive_async/service.py:1035
+msgid ""
+"This item is in a package and it needs to be removed before the item can be "
+"scheduled!"
+msgstr ""
+
+#: apps/archive/archive.py:975 superdesk/archive_async/service.py:1062
+msgid "Duplicate category codes are not allowed"
+msgstr ""
+
+#: apps/archive/archive.py:980 superdesk/archive_async/service.py:1067
+msgid "Duplicate subjects are not allowed"
+msgstr ""
+
+#: apps/archived/archived.py:142 superdesk/archived_async/service.py:90
+msgid "Only Text articles are allowed to be Killed in Archived repo"
+msgstr ""
+
+#: apps/archived/archived.py:145 superdesk/archived_async/service.py:93
+msgid "Killing of Broadcast Items isn't allowed in Archived repo"
+msgstr ""
+
+#: apps/archived/archived.py:149 superdesk/archived_async/service.py:98
+msgid ""
+"Can't kill as this article acts as a Master Story for existing broadcast(s)"
+msgstr ""
+
+#: apps/archived/archived.py:153 superdesk/archived_async/service.py:103
+msgid "Can't Kill as article is still available in production"
+msgstr ""
+
+#: apps/archived/archived.py:156 superdesk/archived_async/service.py:106
+msgid "Can't kill as article is part of a Package"
+msgstr ""
+
+#: apps/archived/archived.py:161 superdesk/archived_async/service.py:111
+msgid "Can't Kill as the Digital Story is still available in production"
+msgstr ""
+
+#: apps/archived/archived.py:173 superdesk/archived_async/service.py:115
+msgid "Digital Story of the article not found in Archived repo"
+msgstr ""
+
+#: apps/archived/archived.py:176 superdesk/archived_async/service.py:118
+msgid "Can't kill as Digital Story is part of a Package"
+msgstr ""
+
+#: apps/archived/archived.py:181 superdesk/archived_async/service.py:124
+msgid "Can't Kill as Take(s) are still available in production"
+msgstr ""
+
+#: apps/archived/archived.py:191 superdesk/archived_async/service.py:128
+msgid "One of Take(s) not found in Archived repo"
+msgstr ""
+
+#: apps/archived/archived.py:194 superdesk/archived_async/service.py:131
+msgid "Can't kill as one of Take(s) is part of a Package"
+msgstr ""
+
+#: superdesk/auth/decorator.py:59
+msgid "Token required"
+msgstr ""
+
+#: superdesk/auth/decorator.py:62
+msgid "Invalid or expired token"
+msgstr ""
+
+#: superdesk/auth/decorator.py:65
+msgid "Token not valid for this URL"
+msgstr ""
+
+#: superdesk/auth_server/module.py:68
+msgid "Auth Server Clients"
+msgstr ""
+
+#: superdesk/auth_server/module.py:69
+msgid "User can manage auth server clients"
+msgstr ""
+
+#: apps/content_types/content_types.py:140
+#: superdesk/content_types_async/service.py:66
+#, python-brace-format
+msgid "Vocabulary {vocabulary} is used in {count} content type(s)"
+msgstr "Sanasto {vocabulary} on käytössä {count} sisältötyypissä"
+
+#: apps/content_types/content_types.py:163
+#: superdesk/content_types_async/service.py:84
+#, python-brace-format
+msgid ""
+"Cannot disable content profile as following templates are referencing: "
+"{templates}"
+msgstr ""
+
+#: apps/content_types/content_types.py:175
+#: superdesk/content_types_async/service.py:94
+#, python-brace-format
+msgid ""
+"Cannot disable content profile as following desks are referencing: {desks}"
+msgstr ""
+
+#: apps/auth/auth.py:112 superdesk/core/auth/privilege_rules.py:39
+msgid "Insufficient privileges for the requested operation."
+msgstr ""
+
+#: superdesk/core/elastic/base_client.py:237
+msgid "Invalid where argument"
+msgstr ""
+
+#: superdesk/core/resources/resource_rest_endpoints.py:272
+msgid "Parent resource ID not provided in URL"
+msgstr ""
+
+#: superdesk/core/resources/resource_rest_endpoints.py:400
+msgid "Invalid ID format"
+msgstr ""
+
+#: superdesk/core/resources/resource_rest_endpoints.py:416
+#: superdesk/core/resources/resource_rest_endpoints.py:539
+msgid "Empty payload"
+msgstr ""
+
+#: apps/archive/archive.py:1311 superdesk/core/resources/service.py:507
+#: superdesk/core/resources/service.py:1016
+msgid "Client and server etags don't match"
+msgstr ""
+
+#: superdesk/core/resources/service.py:947
+msgid "Failed to parse the where filter"
+msgstr ""
+
+#: superdesk/core/resources/service.py:1072
+#: superdesk/core/resources/service.py:1107
+msgid "Resource does not support versioning"
+msgstr ""
+
+#: superdesk/core/resources/service.py:1231
+msgid "Failed to bulk update items in MongoDB"
+msgstr ""
+
+#: superdesk/core/resources/utils.py:89
+msgid "Cannot combine projections of different types"
+msgstr ""
+
+#: superdesk/core/resources/utils.py:109
+msgid "invalid projection type"
+msgstr ""
+
+#: superdesk/core/resources/utils.py:152
+msgid "Invalid projection: cannot include and exclude the same field"
+msgstr ""
+
+#: superdesk/core/resources/validators.py:53
+msgid "Invalid email address"
+msgstr ""
+
+#: superdesk/core/resources/validators.py:78
+msgid "Not enough"
+msgstr "Ei tarpeeksi"
+
+#: superdesk/core/resources/validators.py:81
+#: superdesk/core/resources/validators.py:106
+msgid "Too short"
+msgstr "Liian lyhyt"
+
+#: superdesk/core/resources/validators.py:103
+msgid "Too many"
+msgstr ""
+
+#: apps/validate/validate.py:96 superdesk/core/resources/validators.py:121
+#: superdesk/core/resources/validators.py:300
+msgid "empty values not allowed"
+msgstr "Ei voi olla tyhjä"
+
+#: superdesk/core/resources/validators.py:175
+#: superdesk/core/resources/validators.py:191
+#, python-brace-format
+msgid "Resource '{resource_name}' with ID '{item_id}' does not exist"
+msgstr ""
+
+#: superdesk/core/resources/validators.py:228
+#: superdesk/core/resources/validators.py:264
+msgid "Value must be unique"
+msgstr ""
+
+#: superdesk/core/resources/validators.py:298
+msgid "Field is required"
+msgstr "Kenttä on pakollinen"
+
+#: superdesk/core/resources/validators.py:304
+msgid "Value is too short"
+msgstr ""
+
+#: superdesk/io/__init__.py:57
+msgid "Ingest Feed Parsers"
+msgstr ""
+
+#: superdesk/io/__init__.py:58
+msgid "User can maintain Ingest Feed Parsers."
+msgstr ""
+
+#: superdesk/io/__init__.py:67
+msgid "Ingest Feed Services"
+msgstr ""
+
+#: superdesk/io/__init__.py:68
+msgid "User can maintain Ingest Feed Services."
+msgstr ""
+
+#: superdesk/io/__init__.py:74
+msgid "Ingest Channels"
+msgstr ""
+
+#: superdesk/io/__init__.py:75
+msgid "User can maintain Ingest Channels."
+msgstr ""
+
+#: superdesk/io/ingest_provider_model.py:277
+msgid "Deleting an Ingest Source after receiving items is prohibited."
+msgstr ""
+
+#: superdesk/io/feeding_services/__init__.py:172
+msgid "Ingest Provider is closed"
+msgstr ""
+
+#: superdesk/io/webhooks/__init__.py:26
+msgid "You are not authorized to access this resource"
+msgstr ""
+
+#: superdesk/macros/abstract_populator.py:35
+msgid "Populate Abstract"
+msgstr "Luo tiivistelmä"
+
+#: superdesk/macros/assign_status.py:33
+msgid "Update Status On Assignment ID"
+msgstr ""
+
+#: superdesk/macros/currency_usd_to_cad.py:38
+msgid "Currency USD to CAD"
+msgstr ""
+
+#: superdesk/macros/desk_routing.py:49
+msgid "Desk Routing"
+msgstr ""
+
+#: superdesk/macros/extract_html.py:58
+msgid "Extract Html Macro"
+msgstr ""
+
+#: superdesk/macros/internal_destination_auto_publish.py:98
+msgid "Internal Destination Auto Publish"
+msgstr ""
+
+#: superdesk/macros/set_default_template_metadata.py:95
+msgid "Set Default Template Metadata"
+msgstr ""
+
+#: superdesk/macros/take_key_validator.py:25
+msgid "validate take key"
+msgstr ""
+
+#: superdesk/macros/validate_for_publish.py:30
+msgid "Validate for Publish"
+msgstr "Tarkista julkaisua varten"
+
+#: superdesk/macros/imperial/area_acre_to_metric.py:47
+msgid "Area acres to metric"
+msgstr ""
+
+#: superdesk/macros/imperial/area_acre_to_metric.py:51
+#: superdesk/macros/imperial/area_square_feet_to_metric.py:51
+#: superdesk/macros/imperial/area_square_inch_to_metric.py:51
+#: superdesk/macros/imperial/area_square_miles_to_metric.py:51
+#: superdesk/macros/imperial/area_square_yards_to_metric.py:51
+msgid "area"
+msgstr ""
+
+#: superdesk/macros/imperial/area_square_feet_to_metric.py:47
+msgid "Area square feet to metric"
+msgstr ""
+
+#: superdesk/macros/imperial/area_square_inch_to_metric.py:47
+msgid "Area square inch to metric"
+msgstr ""
+
+#: superdesk/macros/imperial/area_square_miles_to_metric.py:47
+msgid "Area square miles to metric"
+msgstr ""
+
+#: superdesk/macros/imperial/area_square_yards_to_metric.py:47
+msgid "Area square yards to metric"
+msgstr ""
+
+#: superdesk/macros/imperial/length_feet_and_inches_to_metric.py:105
+msgid "Length feet-inches to metric"
+msgstr ""
+
+#: superdesk/macros/imperial/length_feet_and_inches_to_metric.py:109
+#: superdesk/macros/imperial/length_miles_to_metric.py:43
+#: superdesk/macros/imperial/length_nautical_miles_to_metric.py:42
+#: superdesk/macros/imperial/length_yards_to_metric.py:43
+msgid "length"
+msgstr ""
+
+#: superdesk/macros/imperial/length_miles_to_metric.py:38
+msgid "Length miles to kilometres"
+msgstr ""
+
+#: superdesk/macros/imperial/length_nautical_miles_to_metric.py:38
+msgid "Length nautical miles to kilometres"
+msgstr ""
+
+#: superdesk/macros/imperial/length_yards_to_metric.py:39
+msgid "Length yards to metres"
+msgstr ""
+
+#: superdesk/macros/imperial/temperature_fahrenheit_to_celsius.py:42
+msgid "Temperature °F to °C"
+msgstr ""
+
+#: superdesk/macros/imperial/temperature_fahrenheit_to_celsius.py:46
+msgid "temperature"
+msgstr ""
+
+#: superdesk/macros/imperial/volume_cubic_feet_to_metric.py:38
+msgid "Volume cubic feet to metric"
+msgstr ""
+
+#: superdesk/macros/imperial/volume_cubic_feet_to_metric.py:42
+#: superdesk/macros/imperial/volume_cubic_inches_to_metric.py:53
+#: superdesk/macros/imperial/volume_cubic_yard_to_metric.py:42
+msgid "volume"
+msgstr ""
+
+#: superdesk/macros/imperial/volume_cubic_inches_to_metric.py:49
+msgid "Volume cubic inches to metric"
+msgstr ""
+
+#: superdesk/macros/imperial/volume_cubic_yard_to_metric.py:38
+msgid "Volume cubic yard to metric"
+msgstr ""
+
+#: superdesk/macros/imperial/weight_pounds_to_metric.py:38
+msgid "Weight pounds to metric"
+msgstr ""
+
+#: superdesk/macros/imperial/weight_pounds_to_metric.py:42
+msgid "weight"
+msgstr ""
+
+#: superdesk/media/crop.py:50
+msgid "Only images can be cropped!"
+msgstr ""
+
+#: superdesk/media/crop.py:54
+msgid "Missing renditions!"
+msgstr ""
+
+#: superdesk/media/crop.py:58
+msgid "Missing original rendition!"
+msgstr ""
+
+#: superdesk/media/crop.py:65
+#, python-brace-format
+msgid "Unknown crop name! (name={name})"
+msgstr ""
+
+#: superdesk/media/crop.py:80
+#, python-brace-format
+msgid "Invalid value for {field} in renditions"
+msgstr ""
+
+#: superdesk/media/crop.py:131
+msgid "Crop data are missing. width, height or ratio need to be defined"
+msgstr ""
+
+#: superdesk/media/crop.py:138
+#, python-brace-format
+msgid "Wrong crop size. Minimum crop size is {}x{}."
+msgstr ""
+
+#: superdesk/media/crop.py:143
+msgid "Wrong aspect ratio!"
+msgstr ""
+
+#: superdesk/media/crop.py:151
+#, python-brace-format
+msgid "Ratio {ratio} is not respected. We got {actual}"
+msgstr ""
+
+#: superdesk/media/crop.py:172
+msgid "Crops sizes couldn't be loaded!"
+msgstr ""
+
+#: superdesk/media/crop.py:187
+msgid "Original file couldn't be found"
+msgstr ""
+
+#: superdesk/media/crop.py:192
+msgid "Saving crop failed."
+msgstr ""
+
+#: superdesk/media/crop.py:207 superdesk/media/crop.py:241
+#, python-brace-format
+msgid "Generating crop failed: {}"
+msgstr ""
+
+#: superdesk/media/media_operations.py:113
+#: superdesk/media/media_operations.py:146
+#, python-brace-format
+msgid "Failed to retrieve file from URL: {url}"
+msgstr ""
+
+#: superdesk/media/media_operations.py:177
+msgid "Failed to process file"
+msgstr ""
+
+#: superdesk/profiling/__init__.py:35
+msgid "Profiling Service"
+msgstr ""
+
+#: superdesk/profiling/__init__.py:36
+msgid "User can read profiling data."
+msgstr ""
+
+#: superdesk/profiling/service.py:78
+#, python-brace-format
+msgid "Invalid sort field {field}"
+msgstr ""
+
+#: superdesk/publish_async/__init__.py:49 superdesk/publish_async/module.py:60
+msgid "Content Filters"
+msgstr ""
+
+#: superdesk/publish_async/__init__.py:50 superdesk/publish_async/module.py:61
+msgid "User can manage content filters"
+msgstr ""
+
+#: superdesk/publish_async/__init__.py:54 superdesk/publish_async/module.py:65
+msgid "Products Management"
+msgstr ""
+
+#: superdesk/publish_async/__init__.py:55 superdesk/publish_async/module.py:66
+msgid "User can manage product lists."
+msgstr ""
+
+#: apps/publish/__init__.py:83 superdesk/publish_async/module.py:70
+msgid "Publish Queue"
+msgstr "Julkaisujono"
+
+#: apps/publish/__init__.py:84 superdesk/publish_async/module.py:71
+msgid "User can update publish queue"
+msgstr "Käyttäjä voi päivittää julkaisujonoa"
+
+#: apps/publish/__init__.py:74 superdesk/publish_async/module.py:75
+msgid "Subscribers"
+msgstr "Tilaajat"
+
+#: apps/publish/__init__.py:74 superdesk/publish_async/module.py:76
+msgid "User can manage subscribers"
+msgstr "Käyttäjä voi hallita asiakkaita"
+
+#: superdesk/publish_async/views.py:80
+msgid "Content filter not found"
+msgstr ""
+
+#: superdesk/publish_async/views.py:89 superdesk/publish_async/views.py:129
+msgid "Article not found"
+msgstr ""
+
+#: apps/publish/content/common.py:541 apps/publish/content/common.py:625
+#: superdesk/publish_async/exchanges/content_exchange.py:590
+msgid "Corrected package cannot be empty!"
+msgstr ""
+
+#: superdesk/publish_async/filters/base_exchange_filter.py:383
+#, python-brace-format
+msgid "Filter statement {index} does not have a filter condition"
+msgstr ""
+
+#: superdesk/publish_async/formatters/base_exchange_formatter.py:533
+#, python-brace-format
+msgid "Can not find package {package} published item {item}"
+msgstr ""
+
+#: superdesk/publish_async/resources/content_filters/service.py:45
+#, python-brace-format
+msgid "Content filter has been referenced by subscriber(s) {references}"
+msgstr ""
+
+#: superdesk/publish_async/resources/content_filters/service.py:55
+#, python-brace-format
+msgid "Content filter has been referenced by routing scheme(s) {references}"
+msgstr ""
+
+#: superdesk/publish_async/resources/content_filters/service.py:65
+#, python-brace-format
+msgid "Content filter has been referenced in {references})"
+msgstr ""
+
+#: superdesk/publish_async/resources/content_filters/service.py:83
+#, python-brace-format
+msgid "Circular dependency error in content filters:{filter}"
+msgstr ""
+
+#: superdesk/publish_async/resources/products/service.py:23
+#, python-brace-format
+msgid "Product is used by the subscriber(s): {names}"
+msgstr ""
+
+#: superdesk/publish_async/resources/products/service.py:45
+#, python-brace-format
+msgid ""
+"Product is used for API publishing for the subscriber(s): {subscribers}"
+msgstr "Tuotetta käytetään rajapintalähetyksissä asiakkaille: {subscribers}"
+
+#: superdesk/publish_async/resources/products/service.py:54
+#, python-brace-format
+msgid ""
+"Product is used for direct publishing for the subscriber(s): {subscribers}"
+msgstr ""
+"Tuotetta käytetään jakeluissa asiakkaille (ei rajapinta): {subscribers}"
+
+#: superdesk/publish_async/utils/filter_conditions.py:81
+msgid "ANPA Category"
+msgstr "Osasto"
+
+#: apps/validate/validate.py:83
+#: superdesk/publish_async/utils/filter_conditions.py:88
+msgid "Urgency"
+msgstr "Prio"
+
+#: apps/validate/validate.py:64
+#: superdesk/publish_async/utils/filter_conditions.py:104
+msgid "Genre"
+msgstr "Juttutyyppi"
+
+#: apps/validate/validate.py:81
+#: superdesk/publish_async/utils/filter_conditions.py:111
+msgid "Subject"
+msgstr "IPTC"
+
+#: apps/validate/validate.py:72
+#: superdesk/publish_async/utils/filter_conditions.py:118
+msgid "Priority"
+msgstr "Prioriteetti"
+
+#: apps/validate/validate.py:67
+#: superdesk/publish_async/utils/filter_conditions.py:134
+#: superdesk/vocabularies/vocabularies.py:457
+#: superdesk/vocabularies_async/service.py:268
+msgid "Keywords"
+msgstr "Avainsanat"
+
+#: apps/validate/validate.py:76
+#: superdesk/publish_async/utils/filter_conditions.py:139
+msgid "Slugline"
+msgstr "Aiheen nimi"
+
+#: apps/validate/validate.py:82
+#: superdesk/publish_async/utils/filter_conditions.py:153
+msgid "Type"
+msgstr "Tyyppi"
+
+#: apps/validate/validate.py:79
+#: superdesk/publish_async/utils/filter_conditions.py:165
+msgid "Source"
+msgstr "Lähde"
+
+#: apps/validate/validate.py:65
+#: superdesk/publish_async/utils/filter_conditions.py:179
+msgid "Headline"
+msgstr "Otsikko"
+
+#: superdesk/publish_async/utils/filter_conditions.py:193
+msgid "Ednote"
+msgstr "Lisätiedot toimituksille"
+
+#: apps/validate/validate.py:49
+#: superdesk/publish_async/utils/filter_conditions.py:207
+msgid "Body HTML"
+msgstr "Leipäteksti"
+
+#: apps/validate/validate.py:57
+#: superdesk/publish_async/utils/filter_conditions.py:219
+msgid "Desk"
+msgstr "Ryhmä"
+
+#: apps/validate/validate.py:80
+#: superdesk/publish_async/utils/filter_conditions.py:231
+msgid "Stage"
+msgstr "Vaihe"
+
+#: apps/validate/validate.py:77
+#: superdesk/publish_async/utils/filter_conditions.py:243
+msgid "SMS"
+msgstr "SMS"
+
+#: apps/preferences.py:206 apps/validate/validate.py:71
+#: superdesk/publish_async/utils/filter_conditions.py:255
+msgid "Place"
+msgstr "Paikka"
+
+#: superdesk/publish_async/utils/filter_conditions.py:266
+msgid "Ingest provider"
+msgstr ""
+
+#: apps/publish/__init__.py:92 apps/validate/validate.py:59
+#: superdesk/publish_async/utils/filter_conditions.py:273
+msgid "Embargo"
+msgstr "Embargo"
+
+#: apps/validate/validate.py:61
+#: superdesk/publish_async/utils/filter_conditions.py:280
+msgid "Feature Media"
+msgstr ""
+
+#: superdesk/publisher/__init__.py:21
+msgid "Livesite Editor"
+msgstr ""
+
+#: superdesk/publisher/__init__.py:22
+msgid "Edit a site live on Web Publisher"
+msgstr ""
+
+#: superdesk/roles/__init__.py:23
+msgid "Roles Management"
+msgstr "Roolien hallinta"
+
+#: superdesk/roles/__init__.py:23
+msgid "User can manage roles."
+msgstr "Käyttäjä voi hallita rooleja."
+
+#: superdesk/roles/roles.py:75
+msgid "Cannot delete the default role"
+msgstr ""
+
+#: superdesk/roles/roles.py:79
+msgid "Cannot delete the role, it still has users in it!"
+msgstr ""
+
+#: superdesk/sams/__init__.py:50
+msgid "Sams"
+msgstr ""
+
+#: superdesk/sams/__init__.py:50
+msgid "Access to the SAMS management page (and to upload assets etc)"
+msgstr ""
+
+#: superdesk/sams/__init__.py:53
+msgid "Sams manage"
+msgstr ""
+
+#: superdesk/sams/__init__.py:53
+msgid "Allows management of SAMS Sets etc"
+msgstr ""
+
+#: superdesk/sams/__init__.py:56
+msgid "SAMS Manage Assets"
+msgstr ""
+
+#: superdesk/sams/__init__.py:56
+msgid "Allows management of SAMS Assets"
+msgstr ""
+
+#: superdesk/sams/assets.py:83
+msgid "SAMS Image Asset not found"
+msgstr ""
+
+#: superdesk/sams/assets.py:139 superdesk/sams/assets.py:166
+#: superdesk/sams/sets.py:84 superdesk/sams/sets.py:126
+msgid "If-Match field missing in header"
+msgstr ""
+
+#: superdesk/sams/assets.py:142
+msgid "Asset is attached to a news item, cannot delete"
+msgstr ""
+
+#: superdesk/search_providers_async/__init__.py:31
+msgid "fetch_endpoint must be a string"
+msgstr ""
+
+#: apps/search_providers/registry.py:37
+#: superdesk/search_providers_async/__init__.py:37
+msgid "You have to specify either fetch_endpoint or provider_class."
+msgstr ""
+
+#: apps/search_providers/registry.py:45
+#: superdesk/search_providers_async/__init__.py:45
+#, python-brace-format
+msgid ""
+"A Search Provider for the fetch endpoint: {endpoint} exists with name: "
+"{name}"
+msgstr ""
+
+#: superdesk/storage/desk_media_storage.py:205
+msgid "Unsupported content type"
+msgstr ""
+
+#: superdesk/text_checkers/ai/__init__.py:95
+#: superdesk/text_checkers/ai/__init__.py:168
+#: superdesk/text_checkers/ai/__init__.py:235
+#, python-brace-format
+msgid "{service} service can't be found"
+msgstr ""
+
+#: superdesk/text_checkers/ai/imatrics.py:349
+#, python-brace-format
+msgid "[{name}] no tag UUID specified"
+msgstr ""
+
+#: superdesk/text_checkers/spellcheckers/__init__.py:149
+#, python-brace-format
+msgid "{sc_name} spellchecker can't be found"
+msgstr ""
+
+#: superdesk/text_checkers/spellcheckers/default.py:39
+#: superdesk/text_checkers/spellcheckers/default.py:57
+msgid "missing language for default spellchecker"
+msgstr ""
+
+#: superdesk/text_checkers/spellcheckers/grammalecte.py:222
+#: superdesk/text_checkers/spellcheckers/grammalecte.py:247
+msgid "Unexpected return code from Grammalecte"
+msgstr ""
+
+#: superdesk/text_checkers/spellcheckers/leuven_dutch.py:51
+#: superdesk/text_checkers/spellcheckers/leuven_dutch.py:83
+#, python-brace-format
+msgid "Unexpected return code from {}"
+msgstr ""
+
+#: apps/ldap/__init__.py:26 superdesk/users/__init__.py:29
+msgid "User Management"
+msgstr "Käyttäjähallinta"
+
+#: apps/ldap/__init__.py:26 superdesk/users/__init__.py:29
+msgid "User can manage users."
+msgstr "Käyttäjä voi hallita käyttäjiä."
+
+#: superdesk/users/async_service.py:441 superdesk/users/services.py:541
+msgid "Failed to send account activation email."
+msgstr ""
+
+#: superdesk/users/async_service.py:469 superdesk/users/services.py:568
+msgid "User not found"
+msgstr ""
+
+#: superdesk/vocabularies/__init__.py:30
+msgid "Prefered CV items"
+msgstr ""
+
+#: superdesk/vocabularies/__init__.py:31
+msgid "cvs"
+msgstr ""
+
+#: superdesk/vocabularies/vocabularies.py:39
+#: superdesk/vocabularies_async/service.py:36
+msgid "Vocabularies Management"
+msgstr "Sanastojen hallinta"
+
+#: superdesk/vocabularies/vocabularies.py:40
+#: superdesk/vocabularies_async/service.py:37
+msgid "User can manage vocabularies' contents."
+msgstr "Käyttäjä voi hallita sanastojen sisältöjä."
+
+#: superdesk/vocabularies/vocabularies.py:284
+#: superdesk/vocabularies_async/service.py:128
+msgid "Default vocabularies cannot be deleted"
+msgstr ""
+
+#: superdesk/vocabularies/vocabularies.py:299
+#, python-brace-format
+msgid "{} cannot be empty"
+msgstr ""
+
+#: apps/desk_routing.py:77
+msgid "Desk routing"
+msgstr ""
+
+#: apps/desk_routing.py:77
+msgid "User can configure desk routing"
+msgstr ""
+
+#: apps/desks.py:112
+msgid "Desk Management"
+msgstr "Ryhmien hallinta"
+
+#: apps/desks.py:112
+msgid "User can manage desks."
+msgstr ""
+
+#: apps/desks.py:115
+msgid "Master Desk"
+msgstr ""
+
+#: apps/desks.py:115
+msgid "User can access master desk."
+msgstr ""
+
+#: apps/desks.py:196 apps/desks_async/desks_async_service.py:97
+msgid ""
+"Cannot update Desk Type as there are article(s) referenced by the Desk."
+msgstr ""
+
+#: apps/desks.py:219 apps/desks_async/desks_async_service.py:114
+msgid "Cannot delete desk as it is assigned as default desk to user(s)."
+msgstr ""
+
+#: apps/desks.py:231 apps/desks_async/desks_async_service.py:126
+msgid "Cannot delete desk as routing scheme(s) are associated with the desk"
+msgstr ""
+
+#: apps/desks.py:245 apps/desks_async/desks_async_service.py:140
+msgid ""
+"Cannot delete desk as it has article(s) or referenced by versions of the "
+"article(s)."
+msgstr ""
+
+#: apps/feature_preview.py:7
+msgid "Feature Preview"
+msgstr ""
+
+#: apps/feature_preview.py:8
+msgid "Let user toggle Feature Preview on/off."
+msgstr ""
+
+#: apps/archive/__init__.py:120 apps/monitoring.py:13
+msgid "Monitoring view"
+msgstr ""
+
+#: apps/preferences.py:117
+msgid "Enable Feature Preview"
+msgstr ""
+
+#: apps/preferences.py:118
+msgid "feature"
+msgstr ""
+
+#: apps/preferences.py:129
+msgid "Users archive view format"
+msgstr ""
+
+#: apps/preferences.py:130
+msgid "archive"
+msgstr "arkisto"
+
+#: apps/preferences.py:149
+msgid "Enable Single Line View"
+msgstr ""
+
+#: apps/preferences.py:150
+msgid "rows"
+msgstr "riviä"
+
+#: apps/preferences.py:179
+msgid "Located"
+msgstr "Sijaitsee"
+
+#: apps/preferences.py:180 apps/preferences.py:207
+msgid "article_defaults"
+msgstr ""
+
+#: apps/preferences.py:189
+msgid "Preferred Categories"
+msgstr ""
+
+#: apps/preferences.py:190
+msgid "categories"
+msgstr "kategoriat"
+
+#: apps/preferences.py:199
+msgid "Preferred Desks"
+msgstr ""
+
+#: apps/preferences.py:200
+msgid "desks"
+msgstr ""
+
+#: apps/preferences.py:222
+msgid "Users contacts view format"
+msgstr ""
+
+#: apps/preferences.py:223
+msgid "contacts"
+msgstr ""
+
+#: apps/preferences.py:322 apps/preferences.py:334
+#, python-brace-format
+msgid "Invalid preference: {preference}"
+msgstr ""
+
+#: apps/stages.py:138
+msgid "Cannot delete a Working Stage."
+msgstr ""
+
+#: apps/stages.py:143
+msgid "Cannot delete a Incoming Stage."
+msgstr ""
+
+#: apps/stages.py:149
+msgid ""
+"Cannot delete stage as it has article(s) or referenced by versions of the "
+"article(s)."
+msgstr ""
+
+#: apps/stages.py:157
+#, python-brace-format
+msgid "Stage is referred by Ingest Routing Schemes : {rule_names}"
+msgstr ""
+
+#: apps/stages.py:177
+msgid "Must have one working stage in a desk"
+msgstr ""
+
+#: apps/stages.py:185
+msgid "Must have one incoming stage in a desk"
+msgstr ""
+
+#: apps/archive/common.py:636 apps/tasks.py:108
+#, python-brace-format
+msgid "Invalid desk identifier {desk_id}"
+msgstr ""
+
+#: apps/tasks.py:113
+#, python-brace-format
+msgid "User is not member of desk: {desk_id}"
+msgstr "Käyttäjä ei ole jäsen ryhmässä: {desk_id}"
+
+#: apps/archive/common.py:642 apps/tasks.py:125
+#, python-brace-format
+msgid "Invalid stage identifier {stage_id}"
+msgstr ""
+
+#: apps/tasks.py:168
+#, python-brace-format
+msgid "Error:{exception} in {rule_type} rule:{rule} for stage:{stage}"
+msgstr ""
+
+#: apps/tasks.py:348
+msgid "Tasks Management"
+msgstr "Tehtävien hallinta"
+
+#: apps/archive/__init__.py:121
+msgid "Access to Monitoring view in left toolbar"
+msgstr ""
+
+#: apps/archive/__init__.py:124
+msgid "Create content"
+msgstr "Luo sisältö"
+
+#: apps/archive/__init__.py:124
+msgid "Create and save content"
+msgstr "Luo ja tallenna sisältö"
+
+#: apps/archive/__init__.py:127
+msgid "Ingest"
+msgstr ""
+
+#: apps/archive/__init__.py:127
+msgid "Access to ingest sources management"
+msgstr ""
+
+#: apps/archive/__init__.py:129
+msgid "Spike"
+msgstr "Poista"
+
+#: apps/archive/__init__.py:129
+msgid "Spike/delete items"
+msgstr ""
+
+#: apps/archive/__init__.py:131
+msgid "Spike view"
+msgstr ""
+
+#: apps/archive/__init__.py:131
+msgid "View spiked content"
+msgstr "Näytä poistettu sisältö"
+
+#: apps/archive/__init__.py:134
+msgid "Unspike"
+msgstr ""
+
+#: apps/archive/__init__.py:134
+msgid "Unspike/undelete content"
+msgstr ""
+
+#: apps/archive/__init__.py:137
+msgid "Edit Unique Name"
+msgstr "Muokkaa uniikkia nimeä"
+
+#: apps/archive/__init__.py:137
+msgid "Edit unique name"
+msgstr "Muokkaa uniikkia nimeä"
+
+#: apps/archive/__init__.py:139
+msgid "Hold"
+msgstr ""
+
+#: apps/archive/__init__.py:139
+msgid "Hold content"
+msgstr ""
+
+#: apps/archive/__init__.py:140
+msgid "Restore"
+msgstr "Palauta"
+
+#: apps/archive/__init__.py:140
+msgid "Restore content"
+msgstr "Palauta sisältö"
+
+#: apps/archive/__init__.py:141
+msgid "Update"
+msgstr "Päivitä"
+
+#: apps/archive/__init__.py:141
+msgid "Create an update"
+msgstr "Luo päivitys"
+
+#: apps/archive/__init__.py:144
+msgid "Unlock content"
+msgstr "Poista lukitus"
+
+#: apps/archive/__init__.py:145
+msgid "Unlock locked content by another user"
+msgstr "Poista toisen käyttäjän asettama lukitus"
+
+#: apps/archive/__init__.py:149
+msgid "Mark items for users"
+msgstr ""
+
+#: apps/archive/__init__.py:150
+msgid "User can mark or unmark items for other users"
+msgstr ""
+
+#: apps/archive/archive.py:1302
+msgid "Content is missing"
+msgstr ""
+
+#: apps/archive/archive.py:1313
+msgid "Request for Auto-save must have _id"
+msgstr ""
+
+#: apps/archive/archive_correction.py:141
+#, python-brace-format
+msgid "Failed to generate correction: {exception}"
+msgstr ""
+
+#: apps/archive/archive_correction.py:154 apps/archive/archive_rewrite.py:149
+msgid "Cannot find the article"
+msgstr "Artikkelia ei löydetty"
+
+#: apps/archive/archive_link.py:59 apps/archive/archive_rewrite.py:401
+msgid "Only updates can be unlinked!"
+msgstr ""
+
+#: apps/archive/archive_media.py:66 apps/archive/upload_staging.py:151
+msgid "No media found"
+msgstr ""
+
+#: apps/archive/archive_media.py:136 apps/archive/archive_media.py:146
+#: apps/archive/upload_staging.py:206 apps/archive/upload_staging.py:227
+msgid "Staged upload not found or expired"
+msgstr ""
+
+#: apps/archive/archive_media.py:138 apps/archive/upload_staging.py:245
+msgid "Staged upload belongs to another user"
+msgstr ""
+
+#: apps/archive/archive_media.py:141
+msgid "Staged upload is not ready to commit"
+msgstr ""
+
+#: apps/archive/archive_media.py:158
+msgid "Staged upload is no longer available"
+msgstr ""
+
+#: apps/archive/archive_media.py:160
+msgid "Staged upload has already been committed"
+msgstr ""
+
+#: apps/archive/archive_rewrite.py:153
+msgid "Rewrite of an Item having embargo isn't possible"
+msgstr ""
+
+#: apps/archive/archive_rewrite.py:156
+msgid "Event id does not exist"
+msgstr "Tapahtuma-ID:ä ei ole olemassa "
+
+#: apps/archive/archive_rewrite.py:159
+msgid "Article has been rewritten before !"
+msgstr ""
+
+#: apps/archive/archive_rewrite.py:172
+msgid "Rewrite is not published. Cannot rewrite the story again."
+msgstr ""
+
+#: apps/archive/archive_rewrite.py:178
+msgid "Rewrite story has been used as update before !"
+msgstr ""
+
+#: apps/archive/archive_rewrite.py:191
+msgid "Rewrite story can only be text or pre-formatted !"
+msgstr ""
+
+#: apps/archive/archive_rewrite.py:196
+msgid "Broadcast cannot be a update story !"
+msgstr ""
+
+#: apps/archive/archive_rewrite.py:200
+msgid "Rewrite item content profile does not match with Original item."
+msgstr ""
+
+#: apps/archive/archive_spike.py:114
+#, python-brace-format
+msgid "The item \"{slugline}\" is in a package"
+msgstr ""
+
+#: apps/archive/archive_spike.py:115
+msgid " it needs to be removed before the item can be spiked"
+msgstr ""
+
+#: apps/archive/autocomplete.py:72
+msgid "Archive autocomplete is not enabled"
+msgstr ""
+
+#: apps/archive/autocomplete.py:77
+#, python-format
+msgid "Field %(field)s is not allowed"
+msgstr ""
+
+#: apps/archive/common.py:452 apps/archive/common.py:478
+msgid "Document not found in archive collection"
+msgstr ""
+
+#: apps/archive/common.py:726 apps/archive/common.py:728
+msgid "Schedule date is not recognized"
+msgstr ""
+
+#: apps/archive/common.py:732
+msgid "Schedule cannot be earlier than now"
+msgstr "Uloslähetys ei voi olla menneisyydessä"
+
+#: apps/archive/common.py:748
+#, python-brace-format
+msgid "{} date is not recognized"
+msgstr ""
+
+#: apps/archive/upload_staging.py:139
+msgid "Staged upload changed while processing"
+msgstr ""
+
+#: apps/archive/upload_staging.py:158
+msgid "Unsupported media type"
+msgstr ""
+
+#: apps/archive/upload_staging.py:195
+msgid "Failed to queue media processing"
+msgstr ""
+
+#: apps/archive/upload_staging.py:218
+msgid "Only upload confirmation is allowed"
+msgstr ""
+
+#: apps/archive/upload_staging.py:258
+msgid "Media processing failed. Remove the file and try again."
+msgstr ""
+
+#: apps/archive/upload_staging.py:310
+msgid "Staged media not found"
+msgstr ""
+
+#: apps/archive/upload_staging_processing.py:198
+msgid "Metadata extraction failed. Enter metadata manually."
+msgstr ""
+
+#: apps/archive_broadcast/__init__.py:27
+msgid "Broadcast"
+msgstr ""
+
+#: apps/archive_broadcast/__init__.py:28
+msgid "Allows user to create broadcast content."
+msgstr ""
+
+#: apps/archive_broadcast/broadcast.py:98
+#, python-brace-format
+msgid "Cannot find the {genre} genre."
+msgstr ""
+
+#: apps/archive_broadcast/broadcast.py:124
+msgid "Cannot find the requested item id."
+msgstr ""
+
+#: apps/archive_broadcast/broadcast.py:127
+msgid "Invalid content type."
+msgstr ""
+
+#: apps/archive_broadcast/broadcast.py:130
+msgid "Invalid content state."
+msgstr ""
+
+#: apps/archived/archived.py:448
+msgid "Archive Management"
+msgstr "Arkiston hallinta"
+
+#: apps/archived/archived.py:449
+msgid "User can remove items from the archived"
+msgstr "Käyttäjä voi poistaa kohteita arkistoiduista"
+
+#: apps/auth/__init__.py:64
+msgid "Invalid user."
+msgstr ""
+
+#: apps/auth/service.py:80
+msgid "Not found."
+msgstr "Ei löytynyt."
+
+#: apps/auth/db/db.py:31
+msgid ""
+"Oops!This account has been changed to External. External accounts have no "
+"login capability."
+msgstr ""
+
+#: apps/auth/db/reset_password.py:61
+msgid "Invalid token received"
+msgstr ""
+
+#: apps/auth/db/reset_password.py:80
+msgid "Either key:password or email must be provided"
+msgstr ""
+
+#: apps/auth/db/reset_password.py:98
+msgid "Invalid email"
+msgstr ""
+
+#: apps/auth/db/reset_password.py:102
+msgid "User not enabled"
+msgstr ""
+
+#: apps/auth/db/reset_password.py:106 apps/auth/db/reset_password.py:124
+msgid "User not active"
+msgstr "Käyttäjä ei ole aktiivinen"
+
+#: apps/auth/oidc/auth.py:71
+msgid "Please update your account email address"
+msgstr "Päivitä tilisi sähköpostiosoite, ole hyvä"
+
+#: apps/comments/comments.py:82
+msgid "Commenting on behalf of someone else is prohibited."
+msgstr ""
+
+#: apps/concept_items/__init__.py:25
+msgid "Knowledge base management"
+msgstr ""
+
+#: apps/concept_items/__init__.py:26
+msgid "User can manage annotations library."
+msgstr ""
+
+#: apps/contacts/__init__.py:27
+msgid "Contacts Management"
+msgstr ""
+
+#: apps/contacts/__init__.py:27
+msgid "Manage Contacts"
+msgstr ""
+
+#: apps/contacts/__init__.py:30
+msgid "Contacts View Rights"
+msgstr ""
+
+#: apps/contacts/__init__.py:30
+msgid "View Contacts"
+msgstr ""
+
+#: apps/contacts/service.py:138
+#, python-brace-format
+msgid "Contacts of type \"{contact_type}\" must have an email address"
+msgstr ""
+
+#: apps/content_filters/filter_condition/filter_condition_field.py:74
+#, python-brace-format
+msgid "Invalid filter conditions field {field}"
+msgstr ""
+
+#: apps/content_lists/module.py:82
+msgid "Content Lists"
+msgstr ""
+
+#: apps/content_lists/module.py:82
+msgid "Manage content lists"
+msgstr ""
+
+#: apps/content_types/__init__.py:13
+msgid "Content Profile"
+msgstr "Sisältöprofiili"
+
+#: apps/content_types/__init__.py:14
+msgid "Manage content profiles"
+msgstr "Hallitse sisältöprofiileja"
+
+#: apps/dictionaries/__init__.py:24
+msgid "Dictionaries List Management"
+msgstr "Kirjastolistojen hallinta"
+
+#: apps/dictionaries/__init__.py:25
+msgid "User can manage dictionaries lists."
+msgstr "Käyttäjä voi hallita kirjastojen listoja."
+
+#: apps/dictionaries/service.py:145
+msgid "A text dictionary file is required"
+msgstr ""
+
+#: apps/dictionaries/service.py:164 apps/dictionaries/service.py:283
+#: apps/dictionaries/service.py:287
+msgid "The dictionary already exists"
+msgstr "Tämä sanakirja on jo olemassa"
+
+#: apps/dictionaries/service.py:192
+msgid "User is required for the abbreviations dictionary."
+msgstr ""
+
+#: apps/dictionaries/service.py:196
+msgid "The dictionary type cannot be changed."
+msgstr ""
+
+#: apps/duplication/__init__.py:50
+msgid "Fetch Content To a Desk"
+msgstr ""
+
+#: apps/duplication/__init__.py:50
+msgid "Fetch Content to a Desk"
+msgstr ""
+
+#: apps/duplication/__init__.py:54 apps/duplication/__init__.py:55
+msgid "Move Content to another desk"
+msgstr "Siirrä sisältö toiseen ryhmään"
+
+#: apps/duplication/__init__.py:59 apps/duplication/__init__.py:60
+msgid "Duplicate Content within a Desk"
+msgstr "Kopioi ryhmän sisällä"
+
+#: apps/duplication/__init__.py:64 apps/duplication/__init__.py:65
+msgid "Translate Content within a Desk"
+msgstr ""
+
+#: apps/duplication/__init__.py:69 apps/duplication/__init__.py:70
+msgid "Send Content to Personal desk"
+msgstr ""
+
+#: apps/duplication/archive_copy.py:55
+#: apps/duplication/archive_duplication.py:142
+#: apps/duplication/archive_move.py:129
+#: apps/duplication/archive_translate.py:60
+#, python-brace-format
+msgid "Failed to find item with guid: {guid}"
+msgstr ""
+
+#: apps/duplication/archive_copy.py:60
+msgid "Copy is not allowed on items in a desk."
+msgstr ""
+
+#: apps/duplication/archive_duplication.py:57
+msgid "Duplicate to Personal space is not allowed."
+msgstr "Kopiointi henkilökohtaiseen tilaan ei ole sallittu."
+
+#: apps/duplication/archive_fetch.py:75
+#, python-brace-format
+msgid "Failed to find ingest item with _id: {id}"
+msgstr ""
+
+#: apps/duplication/archive_move.py:90
+msgid "Item is locked for move by another user."
+msgstr ""
+
+#: apps/duplication/archive_move.py:199
+msgid "Move is not allowed within the same stage."
+msgstr ""
+
+#: apps/export/__init__.py:22
+msgid "Content export"
+msgstr ""
+
+#: apps/export/service.py:103
+msgid "No items to export."
+msgstr ""
+
+#: apps/export/service.py:108
+msgid "Formatter not found for requested format type."
+msgstr ""
+
+#: apps/highlights/__init__.py:26
+msgid "Highlights - read"
+msgstr "Kooste - lukuversio"
+
+#: apps/highlights/__init__.py:27
+msgid "Can see a list of highlights."
+msgstr ""
+
+#: apps/highlights/__init__.py:31
+msgid "Highlights/Summary List Management"
+msgstr "Highlights/Summary List Management"
+
+#: apps/highlights/__init__.py:32
+msgid "User can manage highlights/summary lists."
+msgstr "User can manage highlights/summary lists."
+
+#: apps/highlights/__init__.py:36
+msgid "Mark items for Highlights/Summary Lists"
+msgstr "Merkitse koostenäkymään"
+
+#: apps/highlights/__init__.py:37
+msgid "User can mark items for Highlights/Summary Lists."
+msgstr "User can mark items for Highlights/Summary Lists."
+
+#: apps/io/search_ingest.py:65 apps/io/search_ingest.py:144
+msgid "Destination desk cannot be empty."
+msgstr ""
+
+#: apps/io/search_ingest.py:96 apps/io/search_ingest.py:179
+#, python-brace-format
+msgid "provider not found source={source}"
+msgstr ""
+
+#: apps/item_autosave/components/item_autosave.py:32
+msgid "Invalid item identifier"
+msgstr ""
+
+#: apps/item_lock/components/item_lock.py:85
+msgid "Item is locked by another user."
+msgstr "Kohde on lukittuna toisella käyttäjällä."
+
+#: apps/item_lock/components/item_lock.py:133
+msgid "Item is not locked."
+msgstr "Kohdetta ei ole lukittu."
+
+#: apps/keywords/alchemy.py:28
+msgid "AlchemyAPI key is not set"
+msgstr ""
+
+#: apps/keywords/alchemy.py:45
+msgid "Fail to connect to Alchemy service"
+msgstr ""
+
+#: apps/keywords/alchemy.py:51
+msgid "Fail to parse the response from Alchemy service"
+msgstr ""
+
+#: apps/keywords/service.py:25
+msgid "Not set a keywords provider"
+msgstr ""
+
+#: apps/ldap/commands.py:74
+msgid "Username not found"
+msgstr ""
+
+#: apps/ldap/ldap.py:107
+msgid ""
+"User does not belong to security Group or could not find the user profile."
+msgstr ""
+
+#: apps/ldap/ldap.py:163
+msgid "No user has been found in AD"
+msgstr ""
+
+#: apps/ldap/ldap.py:204 apps/ldap/ldap.py:211
+msgid "Invalid Credentials."
+msgstr ""
+
+#: apps/ldap/ldap.py:215
+msgid "User already exists in the system."
+msgstr "Tämä käyttäjä on jo luotuna järjestelmään."
+
+#: apps/legal_archive/__init__.py:67
+msgid "Legal Archive"
+msgstr "Oikeusturvakopiot"
+
+#: apps/legal_archive/__init__.py:68
+msgid "Read from legal archive"
+msgstr ""
+
+#: apps/marked_desks/__init__.py:26
+msgid "Mark items for desks"
+msgstr ""
+
+#: apps/marked_desks/__init__.py:27
+msgid "User can mark items for other desks."
+msgstr ""
+
+#: apps/marked_desks/__init__.py:31
+msgid "Mark items for desks even if the user is not a member of the desk"
+msgstr ""
+
+#: apps/marked_desks/__init__.py:32
+msgid ""
+"User can mark items for other desks even if they are not a member of that "
+"desk"
+msgstr ""
+
+#: apps/packages/package_service.py:149
+msgid "Root group is missing."
+msgstr ""
+
+#: apps/packages/package_service.py:154
+msgid "Only one root group is allowed."
+msgstr ""
+
+#: apps/packages/package_service.py:162
+msgid "Group is missing id."
+msgstr ""
+
+#: apps/packages/package_service.py:172
+#, python-brace-format
+msgid "{id} group is added multiple times."
+msgstr ""
+
+#: apps/packages/package_service.py:177
+msgid ""
+"The number of groups and of referenced groups in the root group do not "
+"match."
+msgstr ""
+
+#: apps/packages/package_service.py:182
+msgid "Not all groups are referenced in the root group."
+msgstr ""
+
+#: apps/packages/package_service.py:227
+msgid "Package contains empty ResidRef!"
+msgstr ""
+
+#: apps/packages/package_service.py:232
+#, python-brace-format
+msgid "Invalid item reference: {reference}"
+msgstr ""
+
+#: apps/packages/package_service.py:262
+msgid "Trying to self reference as an association."
+msgstr ""
+
+#: apps/packages/package_service.py:268
+msgid "Content associated multiple times"
+msgstr ""
+
+#: apps/packages/package_service.py:274
+#, python-brace-format
+msgid "Trying to create a circular reference to: {item_id}"
+msgstr ""
+
+#: apps/packages/package_service.py:401
+msgid "Package can't have item which has embargo. "
+msgstr "Paketissa ei voi olla kohteita, joilla on embargo."
+
+#: apps/packages/package_service.py:402
+#, python-brace-format
+msgid "Slugline/Unique Name of the item having embargo: {slugline}/{unique}"
+msgstr ""
+
+#: apps/publish/__init__.py:76
+msgid "Publish"
+msgstr "Julkaise"
+
+#: apps/publish/__init__.py:76
+msgid "Publish a content"
+msgstr "Julkaise versio"
+
+#: apps/publish/__init__.py:77
+msgid "Kill"
+msgstr ""
+
+#: apps/publish/__init__.py:77
+msgid "Kill a published content"
+msgstr ""
+
+#: apps/publish/__init__.py:79
+msgid "Correction"
+msgstr "Korjaus"
+
+#: apps/publish/__init__.py:79
+msgid "Correction to a published content"
+msgstr "Korjaus jo julkaistuun versioon"
+
+#: apps/publish/__init__.py:88
+msgid "Resending Stories"
+msgstr ""
+
+#: apps/publish/__init__.py:89
+msgid "User can resend published stories"
+msgstr ""
+
+#: apps/publish/__init__.py:92
+msgid "User can set embargo date"
+msgstr "Käyttäjä voi asettaa embargon"
+
+#: apps/publish/__init__.py:95
+msgid "Take down"
+msgstr ""
+
+#: apps/publish/__init__.py:95
+msgid "Take down a published content"
+msgstr ""
+
+#: apps/publish/__init__.py:98
+msgid "Unpublish"
+msgstr ""
+
+#: apps/publish/__init__.py:98
+msgid "Unpublish a published content"
+msgstr ""
+
+#: apps/publish/published_item.py:189
+#, python-brace-format
+msgid "Invalid state ({state}) for the Published item."
+msgstr ""
+
+#: apps/publish/published_item.py:247 apps/publish/published_item.py:260
+#: apps/publish/published_item.py:273
+msgid ""
+"Deleting a published item has a workflow which is implemented in "
+"remove_expired()."
+msgstr ""
+
+#: apps/publish/content/common.py:194
+msgid "Cannot find article to publish"
+msgstr ""
+
+#: apps/publish/content/common.py:369
+msgid "Item didn't match any Products"
+msgstr ""
+
+#: apps/publish/content/common.py:371
+msgid "Item not published to any Subscribers"
+msgstr ""
+
+#: apps/publish/content/common.py:373
+msgid "Failed to route item"
+msgstr ""
+
+#: apps/publish/content/common.py:398
+#, python-brace-format
+msgid "Key is missing on article to be published: {exception}"
+msgstr ""
+
+#: apps/publish/content/common.py:403
+#, python-brace-format
+msgid "Failed to publish the item: {id}"
+msgstr "Version {id} julkaisu epäonnistui"
+
+#: apps/publish/content/common.py:455
+msgid "Embargo can't be set after publishing"
+msgstr "Embargoa ei voi lisätä julkaisun jälkeen"
+
+#: apps/publish/content/common.py:459
+msgid "Dateline can't be modified on kill or take down"
+msgstr "Perutun version päiväyspaikkaa ei voi muuttaa"
+
+#: apps/publish/content/common.py:464
+msgid "Cannot publish the story after Update is published."
+msgstr "Ei voi julkaista versiota päivityksen julkaisun jälkeen."
+
+#: apps/publish/content/common.py:476
+msgid "Can't publish update until original story is published."
+msgstr "Päivitystä ei voi tehdä ennen kuin alkuperäinen versio on julkaistu."
+
+#: apps/publish/content/common.py:519
+msgid ""
+"There are unpublished related items that won't be sent out as related items."
+" Do you want to publish the article anyway?"
+msgstr ""
+
+#: apps/publish/content/common.py:531
+#, python-brace-format
+msgid "Package cannot be {state}"
+msgstr ""
+
+#: apps/publish/content/common.py:534
+msgid "Package cannot have Embargo"
+msgstr ""
+
+#: apps/publish/content/common.py:545
+msgid "Cannot publish an item which is marked as Not for Publication"
+msgstr "Versiota ei voi julkaista, koska siinä on merkintä \"ei asiakkaille\""
+
+#: apps/publish/content/common.py:550
+#, python-brace-format
+msgid "Can't {operation} as item state is {state}"
+msgstr ""
+
+#: apps/publish/content/common.py:552
+#, python-brace-format
+msgid ""
+"Can't {operation} as either package state or one of the items state is "
+"{state}"
+msgstr ""
+
+#: apps/publish/content/common.py:617 apps/publish/content/publish.py:66
+msgid "Empty package cannot be published!"
+msgstr ""
+
+#: apps/publish/content/common.py:638 apps/publish/content/common.py:679
+#, python-brace-format
+msgid "Package item with id: {guid} does not exist."
+msgstr ""
+
+#: apps/publish/content/common.py:844
+#, python-brace-format
+msgid "Item cannot contain associated {state} item."
+msgstr ""
+
+#: apps/publish/content/common.py:848
+msgid "Associated item is scheduled later than current item."
+msgstr ""
+
+#: apps/publish/content/common.py:851
+msgid "Item cannot have associated items with Embargo"
+msgstr ""
+
+#: apps/publish/content/common.py:863
+#, python-brace-format
+msgid "Associated item {name} {error}"
+msgstr ""
+
+#: apps/publish/content/common.py:875
+msgid "packaged item is locked by another user"
+msgstr ""
+
+#: apps/publish/content/common.py:884
+msgid "packaged item is locked by you. Unlock it and try again"
+msgstr ""
+
+#: apps/publish/content/common.py:1025
+#, python-brace-format
+msgid "Associated item \"{}\" does not exist in the system"
+msgstr ""
+
+#: apps/publish/content/kill.py:83
+msgid ""
+"This item is in a package. It needs to be removed before the item can be "
+"killed"
+msgstr ""
+
+#: apps/publish/content/published_package_items.py:48
+msgid "Invalid package identifier"
+msgstr ""
+
+#: apps/publish/content/published_package_items.py:50
+msgid "Package was not published"
+msgstr ""
+
+#: apps/publish/content/published_package_items.py:57
+#, python-brace-format
+msgid "Invalid item identifier  {item_id}"
+msgstr ""
+
+#: apps/publish/content/published_package_items.py:63
+#, python-brace-format
+msgid "Circular reference in item {item_id}"
+msgstr ""
+
+#: apps/publish/content/resend.py:98
+msgid "Failed to route item to publish queue!"
+msgstr ""
+
+#: apps/publish/content/resend.py:107
+msgid "No subscribers selected!"
+msgstr ""
+
+#: apps/publish/content/resend.py:114
+msgid "No active subscribers found!"
+msgstr ""
+
+#: apps/publish/content/resend.py:121
+msgid "Only wire subscribers can receive broadcast stories!"
+msgstr ""
+
+#: apps/publish/content/resend.py:133
+msgid "Story couldn't be found!"
+msgstr "Juttua ei löytynyt!"
+
+#: apps/publish/content/resend.py:136
+msgid "Only text stories can be resent!"
+msgstr ""
+
+#: apps/publish/content/resend.py:145
+msgid "Only published, corrected or killed stories can be resent!"
+msgstr ""
+
+#: apps/publish/content/resend.py:150
+#, python-brace-format
+msgid "Please use the newest version {version} to resend!"
+msgstr "Ole hyvä ja käytä uusinta versiota {version} uudelleenlähettääksesi!"
+
+#: apps/publish/content/resend.py:154
+msgid "Updated story cannot be resent!"
+msgstr "Päivitettyä juttua ei voi uudelleenlähettää!"
+
+#: apps/publish/content/unpublish.py:25
+msgid ""
+"This item is in a package. It needs to be removed before the item can be "
+"unpublished."
+msgstr ""
+
+#: apps/publish/formatters/service.py:54
+msgid "Formatter name not found"
+msgstr ""
+
+#: apps/publish/formatters/service.py:59
+msgid "Formatter not found"
+msgstr ""
+
+#: apps/publish/formatters/service.py:66
+msgid "Article not found!"
+msgstr "Artikkelia ei löytynyt!"
+
+#: apps/publish/formatters/service.py:85
+#, python-brace-format
+msgid "Error in formatting article: {exception}"
+msgstr ""
+
+#: apps/rules/__init__.py:40
+msgid "Transformation Rules Management"
+msgstr ""
+
+#: apps/rules/__init__.py:41
+msgid "User can setup transformation rules for ingest content."
+msgstr ""
+
+#: apps/rules/__init__.py:46
+msgid "Routing Rules Management"
+msgstr ""
+
+#: apps/rules/__init__.py:47
+msgid "User can manage routing rules which are executed on ingested articles."
+msgstr ""
+
+#: apps/rules/routing_rules.py:189
+msgid "Routing scheme is applied to channel(s). It cannot be deleted."
+msgstr ""
+
+#: apps/rules/routing_rules.py:282
+msgid "A Routing Scheme must have at least one Rule"
+msgstr ""
+
+#: apps/rules/routing_rules.py:292
+#, python-brace-format
+msgid "A routing rule has invalid fields {fields}"
+msgstr ""
+
+#: apps/rules/routing_rules.py:299
+msgid "A routing rule must have a name"
+msgstr ""
+
+#: apps/rules/routing_rules.py:305
+msgid "A routing rule must have actions"
+msgstr ""
+
+#: apps/rules/routing_rules.py:322
+msgid "Schedule when defined can't be empty."
+msgstr ""
+
+#: apps/rules/routing_rules.py:326
+msgid "Invalid values for day of week."
+msgstr "Epäkelpo arvo viikonpäivänä"
+
+#: apps/rules/routing_rules.py:332
+msgid "Invalid value for from time."
+msgstr "Virheellinen arvo alkuajalle."
+
+#: apps/rules/routing_rules.py:340
+msgid "Invalid value for hour_of_day_to (expected %H:%M:%S)."
+msgstr ""
+
+#: apps/rules/routing_rules.py:344
+msgid "From time should be less than To Time."
+msgstr "Alkuajan tulee olla aikaisempi kuin päättymisajan."
+
+#: apps/rules/routing_rules.py:349
+#, python-brace-format
+msgid "Unknown time zone {time_zone}"
+msgstr "Tuntematon aikavyöhyke {time_zone}"
+
+#: apps/rules/routing_rules.py:362
+msgid "Rule Names must be unique within a scheme"
+msgstr ""
+
+#: apps/rules/rule_handlers.py:104
+msgid "Desk Fetch/Publish"
+msgstr ""
+
+#: apps/rules/rule_sets.py:55
+msgid "Cannot delete Rule set as it's associated with channel(s)."
+msgstr ""
+
+#: apps/rundowns/__init__.py:26
+msgid "Rundowns"
+msgstr ""
+
+#: apps/rundowns/__init__.py:27
+msgid "Rundowns management"
+msgstr ""
+
+#: apps/rundowns/comments.py:37
+#, python-format
+msgid ""
+"You were mentioned in \"%(item_name)s\" (\"%(rundown_name)s\") comment by "
+"%(user)s."
+msgstr ""
+
+#: apps/rundowns/shows.py:35
+msgid "Can't remove show if there are rundowns."
+msgstr ""
+
+#: apps/saved_searches/__init__.py:58
+msgid "Global searches"
+msgstr "Jaetut haut"
+
+#: apps/saved_searches/__init__.py:59
+msgid "Use global saved searches."
+msgstr "Käytä jaettuja hakuja."
+
+#: apps/saved_searches/__init__.py:63
+msgid "Manage Global Saved Searches"
+msgstr "Hallinnoi jaettuja hakuja"
+
+#: apps/saved_searches/__init__.py:64
+msgid "User can manage other users' global saved searches"
+msgstr "Käyttäjä voi hallinnoida muiden käyttäjien luomia jaettuja hakuja"
+
+#: apps/saved_searches/__init__.py:68
+msgid "Manage Saved Searches"
+msgstr "Hallinnoi jaettuja hakuja"
+
+#: apps/saved_searches/__init__.py:69
+msgid "User can manage saved searches"
+msgstr "Käyttäjä voi hallinnoida jaettuja hakuja"
+
+#: apps/saved_searches/__init__.py:73
+msgid "Manage Saved Searches Subscriptions"
+msgstr "Hallinnoi tallennettujen hakujen tilauksia"
+
+#: apps/saved_searches/__init__.py:74
+msgid "User can (un)subscribe to saved searches"
+msgstr ""
+
+#: apps/saved_searches/__init__.py:78
+msgid "Manage Saved Searches Subscriptions For Other Users"
+msgstr "Hallinnoi muiden käyttäjien tallennettujen hakujen tilauksia"
+
+#: apps/saved_searches/__init__.py:79
+msgid "User manage other users saved searches subscriptions"
+msgstr ""
+
+#: apps/saved_searches/saved_searches.py:141
+msgid "User's subscriptions are not allowed on create"
+msgstr ""
+
+#: apps/saved_searches/saved_searches.py:166
+msgid "Unauthorized to modify subscriptions."
+msgstr ""
+
+#: apps/saved_searches/saved_searches.py:183
+msgid "Unauthorized to modify other users' subscriptions."
+msgstr ""
+
+#: apps/saved_searches/saved_searches.py:247
+msgid "Search cannot be saved without a filter!"
+msgstr "Hakua ei voida tallentaa ilman suodatinta!"
+
+#: apps/saved_searches/saved_searches.py:269
+#, python-brace-format
+msgid "Fail to validate the filter against {index}."
+msgstr ""
+
+#: apps/saved_searches/saved_searches.py:289
+msgid "Unauthorized to modify other user's local search."
+msgstr "Sinulla ei ole oikeuksia muokata toisen käyttäjän lokaalia hakua."
+
+#: apps/saved_searches/saved_searches.py:291
+msgid "Unauthorized to modify global search."
+msgstr "Sinulla ei ole oikeuksia muokata globaalia hakua."
+
+#: apps/saved_searches/saved_searches.py:313
+msgid "Saved Search Item Lookup not provided"
+msgstr ""
+
+#: apps/saved_searches/saved_searches.py:319
+msgid "Invalid Saved Search"
+msgstr "Viallinen tallennettu haku"
+
+#: apps/saved_searches/saved_searches.py:332
+msgid "Invalid cursor type"
+msgstr ""
+
+#: apps/search_providers/__init__.py:29
+msgid "Manage Search Providers"
+msgstr ""
+
+#: apps/search_providers/__init__.py:30
+msgid "User can manage search providers."
+msgstr ""
+
+#: apps/search_providers/registry.py:32
+msgid "fetch_enpoint must be a string"
+msgstr ""
+
+#: apps/search_providers/resource.py:40
+#, python-brace-format
+msgid "Search Provider: {name}"
+msgstr ""
+
+#: apps/search_providers/service.py:77
+msgid "Deleting a Search Provider after receiving items is prohibited."
+msgstr ""
+
+#: apps/suggestions/service.py:35
+msgid "The item identifier is required"
+msgstr ""
+
+#: apps/suggestions/service.py:40
+msgid "Invalid item identifer"
+msgstr ""
+
+#: apps/system_message/__init__.py:28
+msgid "System Message"
+msgstr "Järjestelmäviesti"
+
+#: apps/system_message/__init__.py:29
+msgid "User can manage system messages."
+msgstr ""
+
+#: apps/templates/__init__.py:29
+msgid "Templates"
+msgstr "Templatet"
+
+#: apps/templates/__init__.py:29
+msgid "Create templates"
+msgstr "Luo malleja"
+
+#: apps/templates/__init__.py:34 apps/templates/__init__.py:35
+msgid "Manage other user personal template"
+msgstr ""
+
+#: apps/templates/content_templates.py:265
+#, python-brace-format
+msgid "Invalid kill template. {fields} are not allowed"
+msgstr ""
+
+#: apps/templates/content_templates.py:328
+msgid "Kill templates can not be deleted."
+msgstr ""
+
+#: apps/templates/content_templates.py:428
+msgid "Kill templates can not be assigned to desks"
+msgstr ""
+
+#: apps/templates/content_templates.py:430
+msgid "Kill templates must be public"
+msgstr ""
+
+#: apps/templates/content_templates.py:446
+msgid "Templates that are not create type can only be assigned to one desk!"
+msgstr ""
+
+#: apps/templates/content_templates.py:477
+#, python-brace-format
+msgid "You dont have the privilege to {action} another user personal template"
+msgstr ""
+"Sinulla ei ole oikeuksia toimintoon: {action} toisen käyttäjän "
+"henkilökohtaisessa mallissa"
+
+#: apps/templates/content_templates.py:481
+#, python-brace-format
+msgid "You dont have the privilege to {action} the public template"
+msgstr "Sinulla ei ole oikeuksia toimintoon: {action} julkisessa mallissa"
+
+#: apps/templates/content_templates.py:512
+msgid "Invalid Template Name"
+msgstr ""
+
+#: apps/templates/content_templates.py:515
+msgid "Invalid Item"
+msgstr ""
+
+#: apps/templates/content_templates.py:519
+msgid "Invalid Template"
+msgstr ""
+
+#: apps/templates/content_templates.py:547
+#: apps/templates/content_templates.py:564
+#, python-brace-format
+msgid "{} Template missing."
+msgstr ""
+
+#: apps/user_availability/__init__.py:27
+msgid "Availability - view"
+msgstr ""
+
+#: apps/user_availability/__init__.py:28
+msgid "User can view availability dashboard"
+msgstr ""
+
+#: apps/user_availability/__init__.py:33
+msgid "Availability - manage"
+msgstr ""
+
+#: apps/user_availability/__init__.py:34
+msgid "User can overwrite availability settings that each user has set"
+msgstr ""
+
+#: apps/user_availability/__init__.py:39
+msgid "Availability - manage own availability"
+msgstr ""
+
+#: apps/user_availability/__init__.py:40
+msgid "User will see a section in profile to set own availability"
+msgstr ""
+
+#: apps/user_availability/privileges.py:24
+msgid "You can only modify your own availability settings."
+msgstr ""
+
+#: apps/validate/validate.py:42
+msgid "Abstract"
+msgstr "Tiivistelmä"
+
+#: apps/validate/validate.py:43
+msgid "Alt text"
+msgstr "Alt-teksti"
+
+#: apps/validate/validate.py:44
+msgid "Take Key"
+msgstr ""
+
+#: apps/validate/validate.py:45
+msgid "Archive description"
+msgstr "Arkistoi kuvaus"
+
+#: apps/validate/validate.py:46
+msgid "Attachments"
+msgstr "Liitteet"
+
+#: apps/validate/validate.py:47
+msgid "Authors"
+msgstr "Kirjoittaja"
+
+#: apps/validate/validate.py:48
+msgid "Body footer"
+msgstr ""
+
+#: apps/validate/validate.py:50
+msgid "Byline"
+msgstr "Kirjoittaja"
+
+#: apps/validate/validate.py:51
+msgid "Categories"
+msgstr "Kategoriat"
+
+#: apps/validate/validate.py:52
+msgid "Company Codes"
+msgstr "Yrityskoodit"
+
+#: apps/validate/validate.py:53
+msgid "Copyright holder"
+msgstr "Tekijänoikeuksien haltija"
+
+#: apps/validate/validate.py:54
+msgid "Copyright notice"
+msgstr "Tekijänoikeushuomautus"
+
+#: apps/validate/validate.py:55
+msgid "Dateline"
+msgstr "Päiväyspaikka"
+
+#: apps/validate/validate.py:56
+msgid "Description"
+msgstr "Kuvaus"
+
+#: apps/validate/validate.py:58
+msgid "Ed. Note"
+msgstr "Lisätiedot toimituksille"
+
+#: apps/validate/validate.py:60
+msgid "Feature Image"
+msgstr ""
+
+#: apps/validate/validate.py:62
+msgid "Footer"
+msgstr ""
+
+#: apps/validate/validate.py:63
+msgid "Footers"
+msgstr ""
+
+#: apps/validate/validate.py:66
+msgid "Ingest Provider"
+msgstr ""
+
+#: apps/validate/validate.py:68
+msgid "Language"
+msgstr "Kieli"
+
+#: apps/validate/validate.py:69
+msgid "Media"
+msgstr ""
+
+#: apps/validate/validate.py:70
+msgid "Media Description"
+msgstr "Kuvaus"
+
+#: apps/validate/validate.py:73
+msgid "Scheduled Time"
+msgstr "Ajastuksen aika"
+
+#: apps/validate/validate.py:74
+msgid "Related Items"
+msgstr "liittyvät kohteet"
+
+#: apps/validate/validate.py:75
+msgid "Sign Off"
+msgstr "Kirjaudu ulos"
+
+#: apps/validate/validate.py:78
+msgid "SMS Message"
+msgstr "Tekstiviesti"
+
+#: apps/validate/validate.py:84
+msgid "Usage Terms"
+msgstr ""
+
+#: apps/validate/validate.py:88
+msgid "is a required field"
+msgstr "on pakollinen kenttä"
+
+#: apps/validate/validate.py:89
+#, python-brace-format
+msgid "max length is {length}"
+msgstr "enimmäispituus on {length}"
+
+#: apps/validate/validate.py:90
+msgid "require a string value"
+msgstr ""
+
+#: apps/validate/validate.py:91
+msgid "require a date value"
+msgstr ""
+
+#: apps/validate/validate.py:92
+#, python-brace-format
+msgid "{} is a required field"
+msgstr "{} on pakollinen kenttä"
+
+#: apps/validate/validate.py:93
+msgid "contains invalid characters"
+msgstr "sisältää virheellisiä merkkejä"
+
+#: apps/validate/validate.py:94
+#, python-brace-format
+msgid "{} is too long"
+msgstr "{} on liian pitkä"
+
+#: apps/validate/validate.py:95
+#, python-brace-format
+msgid "{} is too short"
+msgstr "{} on liian lyhyt"
+
+#: apps/video_edit/__init__.py:31
+msgid "\"video_editor_id\" is required"
+msgstr ""
+
+#: apps/video_edit/__init__.py:33
+msgid "\"capture\" or \"edit\" is required"
+msgstr ""
+
+#: apps/workspace/__init__.py:24
+msgid "Dashboard"
+msgstr "Aloitussivu"
+
+#: apps/workspace/__init__.py:24
+msgid "Can access dashboard."
+msgstr "Pääsee aloitussivulle"

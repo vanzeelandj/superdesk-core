@@ -8,13 +8,22 @@
 # AUTHORS and LICENSE files distributed with this source code, or
 # at https://www.sourcefabric.org/superdesk/license
 
-from typing import NamedTuple
+from typing import NamedTuple, Literal
 from copy import deepcopy
 
-from superdesk.resource import Resource, not_analyzed, not_indexed, not_enabled, text_with_keyword
+from superdesk.resource_fields import ID_FIELD
+from superdesk.resource import (
+    Resource,
+    not_analyzed,
+    not_indexed,
+    not_enabled,
+    text_with_keyword,
+    not_dynamic,
+    string_with_analyzer,
+)
 from .packages import LINKED_IN_PACKAGES, PACKAGE
-from eve.utils import config
 from superdesk.utils import SuperdeskBaseEnum
+from superdesk.resource_fields import PUBLISH_SCHEDULE, SCHEDULE_SETTINGS  # noqa
 
 GUID_TAG = "tag"
 GUID_FIELD = "guid"
@@ -44,11 +53,24 @@ class ContentTypes(NamedTuple):
     GRAPHIC: str
     COMPOSITE: str
     EVENT: str
+    PLANNING: str
 
 
 CONTENT_TYPE: ContentTypes = ContentTypes(
-    "text", "preformatted", "audio", "video", "picture", "graphic", "composite", "event"
+    "text", "preformatted", "audio", "video", "picture", "graphic", "composite", "event", "planning"
 )
+
+CONTENT_TYPE_LITERAL = Literal[
+    "text",
+    "preformatted",
+    "audio",
+    "video",
+    "picture",
+    "graphic",
+    "composite",
+    "event",
+    "planning",
+]
 
 MEDIA_TYPES = ("audio", "video", "picture", "graphic")
 ITEM_TYPE = "type"
@@ -116,8 +138,6 @@ FORMATS: Formats = Formats("HTML", "preserved")
 BYLINE = "byline"
 SIGN_OFF = "sign_off"
 EMBARGO = "embargo"
-PUBLISH_SCHEDULE = "publish_schedule"
-SCHEDULE_SETTINGS = "schedule_settings"
 PROCESSED_FROM = "processed_from"
 
 # part the task dict
@@ -153,8 +173,36 @@ entity_metadata = {
     },
 }
 
+lifecycle_timing_schema = {
+    "type": "dict",
+    "nullable": True,
+    "schema": {
+        # Unified lifecycle start
+        "lifecycle_started_at": {"type": "datetime", "nullable": True},
+        "lifecycle_started_ms": {"type": "integer", "nullable": True, "mapping": {"type": "long"}},
+        # Processing milestones
+        "ingest_finished_at": {"type": "datetime", "nullable": True},
+        "ingest_finished_ms": {"type": "integer", "nullable": True, "mapping": {"type": "long"}},
+        "routing_finished_at": {"type": "datetime", "nullable": True},
+        "routing_finished_ms": {"type": "integer", "nullable": True, "mapping": {"type": "long"}},
+        "formatting_finished_at": {"type": "datetime", "nullable": True},
+        "formatting_finished_ms": {"type": "integer", "nullable": True, "mapping": {"type": "long"}},
+        "transmission_finished_at": {"type": "datetime", "nullable": True},
+        "transmission_finished_ms": {"type": "integer", "nullable": True, "mapping": {"type": "long"}},
+        "ingest_processing_ms": {"type": "integer", "nullable": True, "mapping": {"type": "long"}},
+        # Publishing pipeline
+        "first_published_at": {"type": "datetime", "nullable": True},
+        "first_published_ms": {"type": "integer", "nullable": True, "mapping": {"type": "long"}},
+        "lifecycle_to_first_publish_ms": {
+            "type": "integer",
+            "nullable": True,
+            "mapping": {"type": "long"},
+        },
+    },
+}
+
 metadata_schema = {
-    config.ID_FIELD: {"type": "string", "unique": True},
+    ID_FIELD: {"type": "string", "unique": True},
     #: Identifiers
     "guid": {"type": "string", "unique": True, "mapping": not_analyzed},
     "uri": {
@@ -184,6 +232,7 @@ metadata_schema = {
         "required": False,
         "nullable": True,
     },
+    "lifecycle_timing": lifecycle_timing_schema,
     # Ingest Details
     "ingest_provider": Resource.rel("ingest_providers"),
     "source": {"type": "string", "mapping": not_analyzed},  # The value is copied from the ingest_providers vocabulary
@@ -205,12 +254,18 @@ metadata_schema = {
             "properties": {
                 "qcode": not_analyzed,
                 "name": not_analyzed,
+                "scheme": not_analyzed,
             },
         },
     },
     "subject": {
         "type": "list",
-        "mapping": {"type": "object", "dynamic": False, "properties": {"qcode": not_analyzed, "name": not_analyzed}},
+        "mapping": {
+            "type": "nested",
+            "include_in_parent": True,
+            "dynamic": False,
+            "properties": {"qcode": not_analyzed, "name": not_analyzed, "scheme": not_analyzed},
+        },
     },
     "genre": {
         "type": "list",
@@ -240,8 +295,12 @@ metadata_schema = {
     "abstract": {
         "type": "string",
         "nullable": True,
+        "mapping": string_with_analyzer,
     },
-    "headline": {"type": "string"},
+    "headline": {
+        "type": "string",
+        "mapping": string_with_analyzer,
+    },
     "slugline": {
         "type": "string",
         "mapping": {
@@ -251,9 +310,12 @@ metadata_schema = {
                 "phrase": {
                     "type": "string",
                     "analyzer": "phrase_prefix_analyzer",
-                    "search_analyzer": "phrase_prefix_analyzer",
                     "fielddata": True,
-                }
+                },
+                "keyword": {
+                    "type": "keyword",
+                },
+                "text": string_with_analyzer,
             },
         },
     },
@@ -277,7 +339,7 @@ metadata_schema = {
         "type": "integer",
         "nullable": True,
     },
-    "keywords": {"type": "list", "mapping": {"type": "string"}},
+    "keywords": {"type": "list", "mapping": string_with_analyzer},
     "word_count": {"type": "integer"},
     "priority": {"type": "integer", "nullable": True},
     "urgency": {"type": "integer", "nullable": True},
@@ -315,10 +377,12 @@ metadata_schema = {
     BYLINE: {
         "type": "string",
         "nullable": True,
+        "mapping": string_with_analyzer,
     },
     "ednote": {
         "type": "string",
         "nullable": True,
+        "mapping": string_with_analyzer,
     },
     "authors": {
         "type": "list",
@@ -329,13 +393,14 @@ metadata_schema = {
             "properties": {
                 "uri": not_analyzed,
                 "parent": not_analyzed,
-                "name": not_analyzed,
+                "name": text_with_keyword,
                 "role": not_analyzed,
                 "jobtitle": not_enabled,
+                "sub_label": text_with_keyword,
             },
         },
     },
-    "description_text": {"type": "string", "nullable": True},
+    "description_text": {"type": "string", "nullable": True, "mapping": string_with_analyzer},
     # This is a description of the item as recieved from its source.
     "archive_description": {"type": "string", "nullable": True},
     "groups": {
@@ -370,11 +435,12 @@ metadata_schema = {
     "body_html": {
         "type": "string",
         "nullable": True,
-        "mapping": {"type": "string", "analyzer": "html_field_analyzer", "search_analyzer": "standard"},
+        "mapping": string_with_analyzer,
     },
     "body_text": {
         "type": "string",
         "nullable": True,
+        "mapping": string_with_analyzer,
     },
     "dateline": {
         "type": "dict",
@@ -449,7 +515,7 @@ metadata_schema = {
         "allow_unknown": True,
         "mapping": not_enabled,
     },
-    "filemeta_json": {"type": "string"},
+    "filemeta_json": {"type": "string", "mapping": not_indexed},
     "media_file": {"type": "string"},
     "contents": {"type": "list"},
     ASSOCIATIONS: {
@@ -559,6 +625,7 @@ metadata_schema = {
     SIGN_OFF: {
         "type": "string",
         "nullable": True,
+        "mapping": string_with_analyzer,
     },
     # Desk and Stage Details
     "task": {
@@ -566,10 +633,12 @@ metadata_schema = {
         "schema": {
             "user": {"type": "string", "mapping": not_analyzed, "nullable": True},
             "desk": {"type": "string", "mapping": not_analyzed, "nullable": True},
-            "desk_history": {"type": "list", "mapping": not_analyzed},
-            "last_desk": {"type": "string", "mapping": not_analyzed},
+            DESK_HISTORY: {"type": "list", "mapping": not_analyzed},
+            LAST_DESK: {"type": "string", "mapping": not_analyzed},
             "stage": {"type": "string", "mapping": not_analyzed, "nullable": True},
             "status": {"type": "string", "mapping": not_analyzed},
+            LAST_AUTHORING_DESK: {"type": "string", "mapping": not_analyzed},
+            LAST_PRODUCTION_DESK: {"type": "string", "mapping": not_analyzed},
         },
     },
     # Task and Lock Details
@@ -615,6 +684,7 @@ metadata_schema = {
     },
     "annotations": {
         "type": "list",
+        "nullable": True,
         "mapping": not_enabled,
         "schema": {
             "type": "dict",
@@ -628,7 +698,7 @@ metadata_schema = {
     "extra": {
         "type": "dict",
         "schema": {},
-        "mapping": not_enabled,
+        "mapping": not_dynamic,
         "allow_unknown": True,
     },
     "attachments": {
@@ -661,6 +731,7 @@ metadata_schema = {
     "embargoed": {"type": "datetime"},
     "embargoed_text": {"type": "string", "mapping": not_indexed},
     "marked_for_user": Resource.rel("users", required=False, nullable=True),
+    "marked_for_sign_off": {"type": "string", "nullable": True},
     "broadcast": {
         "type": "dict",
         "schema": {
@@ -712,6 +783,7 @@ metadata_schema = {
         },
     },
     "target_subscribers": {"type": "list", "nullable": True},
+    "scope": {"type": "string", "scope": True, "mapping": not_analyzed},
 }
 
 metadata_schema["lock_user"]["versioned"] = False

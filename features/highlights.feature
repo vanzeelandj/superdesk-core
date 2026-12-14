@@ -82,7 +82,6 @@ Feature: Highlights
         {"_items": [{"name": "highlight changed", "desks": ["#desks._id#"], "groups": ["group one", "group two"]}]}
         """
 
-
     @auth
     Scenario: Mark item for highlights
         Given "desks"
@@ -103,27 +102,27 @@ Feature: Highlights
 		"""
 		When we post to "marked_for_highlights"
 		"""
-		[{"highlights": "#highlights._id#", "marked_item": "#archive._id#"}]
+		[{"highlights": ["#highlights._id#"], "marked_item": "#archive._id#"}]
 		"""
 		Then we get new resource
         """
-        {"highlights": "#highlights._id#", "marked_item": "#archive._id#"}
+        {"highlights": ["#highlights._id#"], "marked_item": "#archive._id#"}
         """
         When we get "archive"
         Then we get list with 1 items
         """
         {"_items": [{"headline": "test", "highlights": ["#highlights._id#"],
-                    "_updated": "#archive._updated#", "_etag": "#archive._etag#"}]}
+                     "_etag": "#archive._etag#"}]}
         """
 
         When we post to "marked_for_highlights"
         """
-        [{"highlights": "#highlights._id#", "marked_item": "marked_item": "#archive._id#"}]
+        [{"highlights": ["#highlights._id#"], "marked_item": "marked_item": "#archive._id#"}]
         """
         And we get "archive"
         Then we get list with 1 items
         """
-        {"_items": [{"highlights": [], "_updated": "#archive._updated#", "_etag": "#archive._etag#"}]}
+        {"_items": [{"highlights": ["#highlights._id#"], "_etag": "#archive._etag#"}]}
         """
 
     @auth
@@ -138,11 +137,11 @@ Feature: Highlights
         """
 		When we post to "marked_for_highlights"
 		"""
-		[{"highlights": "#highlights._id#", "marked_item": "not_available_item_id"}]
+		[{"highlights": ["#highlights._id#"], "marked_item": "not_available_item_id"}]
 		"""
 		Then we get new resource
         """
-        {"_id": "__any_value__","highlights": "#highlights._id#", "marked_item": "not_available_item_id"}
+        {"_id": "__none__","highlights": ["#highlights._id#"], "marked_item": "not_available_item_id"}
         """
         When we get "archive"
         Then we get list with 0 items
@@ -168,7 +167,7 @@ Feature: Highlights
         """
 		When we post to "marked_for_highlights"
 		"""
-		[{"highlights": "#highlights._id#", "marked_item": "#archive._id#"}]
+		[{"highlights": ["#highlights._id#"], "marked_item": "#archive._id#"}]
 		"""
 		When we delete "highlights/#highlights._id#"
 		Then we get response code 204
@@ -201,8 +200,7 @@ Feature: Highlights
         """
 		When we post to "marked_for_highlights"
 		"""
-		[{"highlights": "111111111111111111111111", "marked_item": "#archive._id#"},
-		{"highlights": "222222222222222222222222", "marked_item": "#archive._id#"}]
+		{"highlights": ["111111111111111111111111", "222222222222222222222222"], "marked_item": "#archive._id#"}
 		"""
 		When we get "archive"
         Then we get list with 1 items

@@ -10,12 +10,12 @@
 
 
 import os
-from superdesk.tests import TestCase
+import datetime
 
+from unittest import TestCase, mock
+from superdesk.tests import IsolatedAsyncioTestCase
 from superdesk.etree import etree
 from superdesk.io.feed_parsers import wordpress_wxr
-from unittest import mock
-import datetime
 
 FAKE_MEDIA_DATA = {
     "_created": datetime.datetime(2017, 4, 26, 13, 0, 33, tzinfo=datetime.timezone.utc),
@@ -82,10 +82,13 @@ def fake_update_renditions(item, url, _):
     item.update(update)
 
 
-class WPWXRTestBase(TestCase):
+class WPWXRTestBase(IsolatedAsyncioTestCase):
+    filename = None
+
     @mock.patch.object(wordpress_wxr, "update_renditions", fake_update_renditions)
-    def __init__(self, methodname):
-        super().__init__(methodname)
+    async def asyncSetUp(self):
+        if self.filename is None:
+            return
         dirname = os.path.dirname(os.path.realpath(__file__))
         fixture = os.path.normpath(os.path.join(dirname, "../fixtures", self.filename))
         provider = {"name": "Test"}
@@ -94,15 +97,17 @@ class WPWXRTestBase(TestCase):
         self.ori_file = buf
         parser = etree.XMLParser(recover=True)
         parsed = etree.fromstring(buf, parser)
-        self.articles = wordpress_wxr.WPWXRFeedParser().parse(parsed, provider)
+        self.articles = await wordpress_wxr.WPWXRFeedParser().parse(parsed, provider)
 
 
 class WPWXRTestCase(WPWXRTestBase):
-
     filename = "wordpress_wxr.xml"
 
     def test_guid(self):
         self.assertEqual(self.articles[0]["guid"], "http://sdnewtester.org/?p=216")
+        self.assertEqual(
+            self.articles[0]["extra"]["original_article_url"], "http://sdnewtester.org/bla/bla/article.html"
+        )
 
     def test_firstpublished(self):
         self.assertEqual(
@@ -228,7 +233,6 @@ class WPWXRTestCase(WPWXRTestBase):
 
 
 class WPWXRThumbnailTestCase(WPWXRTestBase):
-
     filename = "wordpress_wxr_thumb.xml"
 
     def test_skipped(self):
@@ -277,10 +281,11 @@ class WPWXRThumbnailTestCase(WPWXRTestBase):
 
 
 class FunkeWXRTestCase(WPWXRTestBase):
-
     filename = "wordpress_wxr_funke.xml"
 
     def test_body_html(self):
         self.assertTrue(
-            self.articles[0]["body_html"].lstrip().startswith("<p><strong"), self.articles[0]["body_html"][:20]
+            self.articles[0]["body_html"].lstrip().startswith("<p><strong>Mysterium"),
+            self.articles[0]["body_html"][:20],
         )
+        self.assertNotIn("[contact_form]", self.articles[0]["body_html"])

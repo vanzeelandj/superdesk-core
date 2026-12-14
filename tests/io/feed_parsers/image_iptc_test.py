@@ -14,13 +14,24 @@ from superdesk.tests import TestCase
 import os
 
 
+def test_parse_date_time_fallback():
+    parser = ImageIPTCFeedParser()
+
+    assert parser.parse_date_time("2024-01-02", "12:34:56").isoformat() == "2024-01-02T12:34:56+00:00"
+    assert parser.parse_date_time("invalid", "date") is None
+    assert parser.parse_date_time(None, "12:34:56") is None
+
+
 class BaseImageIPTCTestCase(TestCase):
-    def setUp(self):
+    filename = ""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
         dirname = os.path.dirname(os.path.realpath(__file__))
         self.image_path = os.path.normpath(os.path.join(dirname, "../fixtures", self.filename))
         provider = {"name": "Test"}
         parser = ImageIPTCFeedParser()
-        self.item = parser.parse(self.image_path, provider)
+        self.item = await parser.parse(self.image_path, provider)
 
 
 class ImageIPTCTestCase(BaseImageIPTCTestCase):
@@ -44,3 +55,10 @@ class ImageIPTCTestCase(BaseImageIPTCTestCase):
         self.assertEqual(item["copyrightnotice"], "Copyright (Notice) 2017.1 IPTC - www.iptc.org  (ref2017.1)")
         self.assertEqual(item["assignment_id"], "Job Id (ref2017.1)")
         self.assertEqual(item["firstcreated"].isoformat(), "2017-07-13T17:01:00+00:00")
+
+
+class ImageCPTestCase(BaseImageIPTCTestCase):
+    filename = "GAC103-thumb.jpg"
+
+    def test_content(self):
+        assert self.item

@@ -8,13 +8,19 @@
 # AUTHORS and LICENSE files distributed with this source code, or
 # at https://www.sourcefabric.org/superdesk/license
 
-from superdesk import errors
-from superdesk.errors import IngestApiError, IngestFileError, ParserError, ProviderError, IngestFtpError
-from superdesk.tests import TestCase, setup_notification
-from nose.tools import assert_raises
-from superdesk.tests import setup
-import logging
 import unittest
+import logging
+
+from superdesk import errors
+from superdesk.errors import (
+    IngestApiError,
+    IngestFileError,
+    ParserError,
+    ProviderError,
+    IngestFtpError,
+    PublishHTTPPushClientError,
+)
+from superdesk.tests import TestCase, setup_notification
 
 
 class MockLoggingHandler(logging.Handler):
@@ -26,9 +32,17 @@ class MockLoggingHandler(logging.Handler):
 
     def emit(self, record):
         self.messages[record.levelname.lower()].append(record.getMessage())
+        self.records[record.levelname.lower()].append(record)
 
     def reset(self):
         self.messages = {
+            "debug": [],
+            "info": [],
+            "warning": [],
+            "error": [],
+            "critical": [],
+        }
+        self.records = {
             "debug": [],
             "info": [],
             "warning": [],
@@ -84,11 +98,10 @@ class SuperdeskErrorTestCase(unittest.TestCase):
 
 
 class ErrorsTestCase(TestCase):
-
     mock_logger_handler = {}
 
-    def setUp(self):
-        setup(context=self)
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
         setup_notification(context=self)
         mock_logger = logging.getLogger("test")
         self.mock_logger_handler = MockLoggingHandler()
@@ -97,8 +110,20 @@ class ErrorsTestCase(TestCase):
         errors.notifiers = []
         self.provider = {"name": "TestProvider"}
 
+    def test_publish_error_does_not_log_wrapped_exception(self):
+        system_exception = Exception("client 4xx")
+        exception = PublishHTTPPushClientError.httpPushError(
+            system_exception,
+            {"name": "TestDestination"},
+        )
+
+        self.assertEqual(exception.code, 14001)
+        self.assertEqual(exception.destination_name, "TestDestination")
+        self.assertIs(exception.system_exception, system_exception)
+        self.assertEqual(self.mock_logger_handler.messages["error"], [])
+
     def test_raise_apiGeneralError(self):
-        with assert_raises(IngestApiError) as error_context:
+        with self.assertRaises(IngestApiError) as error_context:
             try:
                 ex = Exception("Testing general API error")
                 raise ex
@@ -121,7 +146,7 @@ class ErrorsTestCase(TestCase):
         )
 
     def test_raise_apiRequestError(self):
-        with assert_raises(IngestApiError) as error_context:
+        with self.assertRaises(IngestApiError) as error_context:
             try:
                 ex = Exception("Testing apiRequestError")
                 raise ex
@@ -140,7 +165,7 @@ class ErrorsTestCase(TestCase):
         )
 
     def test_raise_apiTimeoutError(self):
-        with assert_raises(IngestApiError) as error_context:
+        with self.assertRaises(IngestApiError) as error_context:
             try:
                 ex = Exception("Testing apiTimeoutError")
                 raise ex
@@ -159,7 +184,7 @@ class ErrorsTestCase(TestCase):
         )
 
     def test_raise_apiRedirectError(self):
-        with assert_raises(IngestApiError) as error_context:
+        with self.assertRaises(IngestApiError) as error_context:
             try:
                 ex = Exception("Testing apiRedirectError")
                 raise ex
@@ -178,7 +203,7 @@ class ErrorsTestCase(TestCase):
         )
 
     def test_raise_apiUnicodeError(self):
-        with assert_raises(IngestApiError) as error_context:
+        with self.assertRaises(IngestApiError) as error_context:
             try:
                 ex = Exception("Testing apiUnicodeError")
                 raise ex
@@ -197,7 +222,7 @@ class ErrorsTestCase(TestCase):
         )
 
     def test_raise_apiParseError(self):
-        with assert_raises(IngestApiError) as error_context:
+        with self.assertRaises(IngestApiError) as error_context:
             try:
                 ex = Exception("Testing apiParseError")
                 raise ex
@@ -215,7 +240,7 @@ class ErrorsTestCase(TestCase):
         )
 
     def test_raise_apiNotFoundError(self):
-        with assert_raises(IngestApiError) as error_context:
+        with self.assertRaises(IngestApiError) as error_context:
             try:
                 ex = Exception("Testing apiNotFoundError")
                 raise ex
@@ -234,7 +259,7 @@ class ErrorsTestCase(TestCase):
         )
 
     def test_raise_apiAuthError(self):
-        with assert_raises(IngestApiError) as error_context:
+        with self.assertRaises(IngestApiError) as error_context:
             try:
                 ex = Exception("Testing API authorization error")
                 raise ex
@@ -257,7 +282,7 @@ class ErrorsTestCase(TestCase):
         )
 
     def test_raise_folderCreateError(self):
-        with assert_raises(IngestFileError) as error_context:
+        with self.assertRaises(IngestFileError) as error_context:
             try:
                 ex = Exception("Testing folderCreateError")
                 raise ex
@@ -276,7 +301,7 @@ class ErrorsTestCase(TestCase):
         )
 
     def test_raise_fileMoveError(self):
-        with assert_raises(IngestFileError) as error_context:
+        with self.assertRaises(IngestFileError) as error_context:
             try:
                 ex = Exception("Testing fileMoveError")
                 raise ex
@@ -295,7 +320,7 @@ class ErrorsTestCase(TestCase):
         )
 
     def test_raise_parseMessageError(self):
-        with assert_raises(ParserError) as error_context:
+        with self.assertRaises(ParserError) as error_context:
             try:
                 ex = Exception("Testing parseMessageError")
                 raise ex
@@ -315,20 +340,20 @@ class ErrorsTestCase(TestCase):
 
     def test_parse_message_error_save_data(self):
         data = "some data"
-        with assert_raises(ParserError):
+        with self.assertRaises(ParserError):
             try:
                 raise Exception("Err message")
             except Exception as ex:
                 raise ParserError.parseMessageError(ex, self.provider, data=data)
         self.assertEqual(len(self.mock_logger_handler.messages["error"]), 1)
-        message = self.mock_logger_handler.messages["error"][0]
-        self.assertIn("file=", message)
-        filename = message.split("file=")[1]
+        record = self.mock_logger_handler.records["error"][0]
+        self.assertTrue(hasattr(record, "file"))
+        filename = record.file
         with open(filename, "r") as file:
             self.assertEqual(data, file.read())
 
     def test_raise_parseFileError(self):
-        with assert_raises(ParserError) as error_context:
+        with self.assertRaises(ParserError) as error_context:
             try:
                 raise Exception("Testing parseFileError")
             except Exception as ex:
@@ -339,14 +364,14 @@ class ErrorsTestCase(TestCase):
         self.assertIsNotNone(exception.system_exception)
         self.assertEqual(exception.system_exception.args[0], "Testing parseFileError")
         self.assertEqual(len(self.mock_logger_handler.messages["error"]), 1)
-        message = self.mock_logger_handler.messages["error"][0]
-        self.assertIn("ParserError Error 1002 - Ingest file could not be parsed", message)
-        self.assertIn("Testing parseFileError on channel TestProvider", message)
-        self.assertIn("source=afp", message)
-        self.assertIn("file=test.txt", message)
+        record = self.mock_logger_handler.records["error"][0]
+        self.assertIn("ParserError Error 1002 - Ingest file could not be parsed", record.getMessage())
+        self.assertIn("Testing parseFileError on channel TestProvider", record.getMessage())
+        self.assertEqual(getattr(record, "source", None), "afp")
+        self.assertEqual(getattr(record, "file", None), "test.txt")
 
     def test_raise_newsmlOneParserError(self):
-        with assert_raises(ParserError) as error_context:
+        with self.assertRaises(ParserError) as error_context:
             try:
                 raise Exception("Testing newsmlOneParserError")
             except Exception as ex:
@@ -364,7 +389,7 @@ class ErrorsTestCase(TestCase):
         )
 
     def test_raise_newsmlTwoParserError(self):
-        with assert_raises(ParserError) as error_context:
+        with self.assertRaises(ParserError) as error_context:
             try:
                 ex = Exception("Testing newsmlTwoParserError")
                 raise ex
@@ -383,7 +408,7 @@ class ErrorsTestCase(TestCase):
         )
 
     def test_raise_nitfParserError(self):
-        with assert_raises(ParserError) as error_context:
+        with self.assertRaises(ParserError) as error_context:
             try:
                 ex = Exception("Testing nitfParserError")
                 raise ex
@@ -401,13 +426,13 @@ class ErrorsTestCase(TestCase):
             "Testing nitfParserError on channel TestProvider",
         )
 
-    def test_raise_providerAddError(self):
-        with assert_raises(ProviderError) as error_context:
+    async def test_raise_providerAddError(self):
+        with self.assertRaises(ProviderError) as error_context:
             try:
                 ex = Exception("Testing providerAddError")
                 raise ex
             except Exception:
-                raise ProviderError.providerAddError(ex, self.provider)
+                raise await ProviderError.providerAddError(ex, self.provider).send_notifications()
         exception = error_context.exception
         self.assertTrue(exception.code == 2001)
         self.assertTrue(exception.message == "Provider could not be saved")
@@ -420,13 +445,13 @@ class ErrorsTestCase(TestCase):
             "Testing providerAddError on channel TestProvider",
         )
 
-    def test_raise_expiredContentError(self):
-        with assert_raises(ProviderError) as error_context:
+    async def test_raise_expiredContentError(self):
+        with self.assertRaises(ProviderError) as error_context:
             try:
                 ex = Exception("Testing expiredContentError")
                 raise ex
             except Exception:
-                raise ProviderError.expiredContentError(ex, self.provider)
+                raise await ProviderError.expiredContentError(ex, self.provider).send_notifications()
         exception = error_context.exception
         self.assertTrue(exception.code == 2002)
         self.assertTrue(exception.message == "Expired content could not be removed")
@@ -439,13 +464,13 @@ class ErrorsTestCase(TestCase):
             "Testing expiredContentError on channel TestProvider",
         )
 
-    def test_raise_ruleError(self):
-        with assert_raises(ProviderError) as error_context:
+    async def test_raise_ruleError(self):
+        with self.assertRaises(ProviderError) as error_context:
             try:
                 ex = Exception("Testing ruleError")
                 raise ex
             except Exception:
-                raise ProviderError.ruleError(ex, self.provider)
+                raise await ProviderError.ruleError(ex, self.provider).send_notifications()
         exception = error_context.exception
         self.assertTrue(exception.code == 2003)
         self.assertTrue(exception.message == "Rule could not be applied")
@@ -457,13 +482,13 @@ class ErrorsTestCase(TestCase):
             "ProviderError Error 2003 - Rule could not be applied: " "Testing ruleError on channel TestProvider",
         )
 
-    def test_raise_ingestError(self):
-        with assert_raises(ProviderError) as error_context:
+    async def test_raise_ingestError(self):
+        with self.assertRaises(ProviderError) as error_context:
             try:
                 ex = Exception("Testing ingestError")
                 raise ex
             except Exception:
-                raise ProviderError.ingestError(ex, self.provider)
+                raise await ProviderError.ingestError(ex, self.provider).send_notifications()
         exception = error_context.exception
         self.assertTrue(exception.code == 2004)
         self.assertTrue(exception.message == "Ingest error")
@@ -476,13 +501,13 @@ class ErrorsTestCase(TestCase):
             "ProviderError Error 2004 - Ingest error: " "Testing ingestError on channel TestProvider",
         )
 
-    def test_raise_anpaError(self):
-        with assert_raises(ProviderError) as error_context:
+    async def test_raise_anpaError(self):
+        with self.assertRaises(ProviderError) as error_context:
             try:
                 ex = Exception("Testing anpaError")
                 raise ex
             except Exception:
-                raise ProviderError.anpaError(ex, self.provider)
+                raise await ProviderError.anpaError(ex, self.provider).send_notifications()
         exception = error_context.exception
         self.assertTrue(exception.code == 2005)
         self.assertTrue(exception.message == "Anpa category error")
@@ -494,13 +519,13 @@ class ErrorsTestCase(TestCase):
             "ProviderError Error 2005 - Anpa category error: " "Testing anpaError on channel TestProvider",
         )
 
-    def test_raise_providerFilterExpiredContentError(self):
-        with assert_raises(ProviderError) as error_context:
+    async def test_raise_providerFilterExpiredContentError(self):
+        with self.assertRaises(ProviderError) as error_context:
             try:
                 ex = Exception("Testing providerFilterExpiredContentError")
                 raise ex
             except Exception:
-                raise ProviderError.providerFilterExpiredContentError(ex, self.provider)
+                raise await ProviderError.providerFilterExpiredContentError(ex, self.provider).send_notifications()
         exception = error_context.exception
         self.assertTrue(exception.code == 2006)
         self.assertTrue(exception.message == "Expired content could not be filtered")
@@ -514,7 +539,7 @@ class ErrorsTestCase(TestCase):
         )
 
     def test_raise_ftpError(self):
-        with assert_raises(IngestFtpError) as error_context:
+        with self.assertRaises(IngestFtpError) as error_context:
             try:
                 ex = Exception("Testing ftpError")
                 raise ex
@@ -532,7 +557,7 @@ class ErrorsTestCase(TestCase):
         )
 
     def test_raise_ftpUnknownParserError(self):
-        with assert_raises(IngestFtpError) as error_context:
+        with self.assertRaises(IngestFtpError) as error_context:
             try:
                 raise Exception("Testing ftpUnknownParserError")
             except Exception as ex:
@@ -543,8 +568,10 @@ class ErrorsTestCase(TestCase):
         self.assertIsNotNone(exception.system_exception)
         self.assertEqual(exception.system_exception.args[0], "Testing ftpUnknownParserError")
         self.assertEqual(len(self.mock_logger_handler.messages["error"]), 1)
+        record = self.mock_logger_handler.records["error"][0]
         self.assertEqual(
-            self.mock_logger_handler.messages["error"][0],
+            record.getMessage(),
             "IngestFtpError Error 5001 - FTP parser could not be found: "
-            "Testing ftpUnknownParserError on channel TestProvider file=test.xml",
+            "Testing ftpUnknownParserError on channel TestProvider",
         )
+        self.assertEqual(getattr(record, "file", None), "test.xml")

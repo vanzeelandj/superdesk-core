@@ -8,15 +8,24 @@
 # AUTHORS and LICENSE files distributed with this source code, or
 # at https://www.sourcefabric.org/superdesk/license
 
+from typing import List
 import socket
-import imaplib
+import asyncio
+import logging
 
-from flask import current_app as app
-from flask_babel import lazy_gettext as l_
+import imaplib
+import aioimaplib
+
+from quart_babel import lazy_gettext as l_
+
+from superdesk.core import get_config
 from superdesk.errors import IngestEmailError
 from superdesk.io.registry import register_feeding_service, register_feeding_service_parser
 from superdesk.io.feeding_services import FeedingService
 from superdesk.upload import url_for_media
+
+
+logger = logging.getLogger(__name__)
 
 
 class EmailFeedingService(FeedingService):
@@ -71,57 +80,82 @@ class EmailFeedingService(FeedingService):
         {"id": "filter", "type": "text", "label": l_("Filter"), "placeholder": "Filter", "required": False},
     ]
 
-    def _test(self, provider):
-        self._update(provider, update=None, test=True)
+    async def _test(self, provider):
+        await self._update(provider, update=None, test=True)
 
-    def authenticate(self, provider: dict, config: dict) -> imaplib.IMAP4_SSL:
+    async def connect(self, provider: dict, host: str, port: int = aioimaplib.IMAP4_SSL_PORT) -> aioimaplib.IMAP4_SSL:
+        try:
+            imap = aioimaplib.IMAP4_SSL(host=host, port=port, timeout=get_config(float, "EMAIL_TIMEOUT", 10.0))
+            await imap.wait_hello_from_server()
+            return imap
+        except (socket.gaierror, OSError, asyncio.TimeoutError) as e:
+            raise await IngestEmailError.emailHostError(exception=e, provider=provider).send_notifications()
+        except asyncio.CancelledError:
+            logger.exception("Email Asyncio Task Cancelled")
+            raise
+
+    async def authenticate(self, provider: dict, config: dict) -> aioimaplib.IMAP4_SSL:
         server = config.get("server", "")
         port = int(config.get("port", 993))
-        try:
-            socket.setdefaulttimeout(app.config.get("EMAIL_TIMEOUT", 10))
-            imap = imaplib.IMAP4_SSL(host=server, port=port)
-        except (socket.gaierror, OSError) as e:
-            raise IngestEmailError.emailHostError(exception=e, provider=provider)
+        imap = await self.connect(provider, server, port)
 
         try:
-            imap.login(config.get("user", None), config.get("password", None))
-        except imaplib.IMAP4.error:
-            raise IngestEmailError.emailLoginError(imaplib.IMAP4.error, provider)
+            status, lines = await imap.login(config.get("user", ""), config.get("password", ""))
+            normalized_status = str(status).upper()
+            if normalized_status != "OK":
+                response_lines = ". ".join([str(line) for line in lines])
+                raise aioimaplib.AioImapException(f"{normalized_status}: {response_lines}")
+        except aioimaplib.AioImapException as error:
+            raise await IngestEmailError.emailLoginError(error, provider).send_notifications()
 
         return imap
 
-    def _update(self, provider, update, test=False):
+    async def parse_extra(self, imap: aioimaplib.IMAP4_SSL, num: str, parsed_items: List[dict]) -> None:
+        """Parse extra metadata
+
+        This method is called after main parsing, and can be used by subclasses
+        """
+        pass
+
+    async def _update(self, provider, update, test=False):
         config = provider.get("config", {})
         new_items = []
 
         try:
-            imap = self.authenticate(provider, config)
+            imap = await self.authenticate(provider, config)
 
             try:
-                rv, data = imap.select(config.get("mailbox", None), readonly=False)
-                if rv != "OK":
-                    raise IngestEmailError.emailMailboxError()
+                rv, data = await imap.select(config.get("mailbox", None))
+                if str(rv).upper() != "OK":
+                    raise await IngestEmailError.emailMailboxError().send_notifications()
                 try:
-                    rv, data = imap.search(None, config.get("filter", "(UNSEEN)"))
-                    if rv != "OK":
-                        raise IngestEmailError.emailFilterError()
+                    # at least one criterion must be set
+                    # (see file:///usr/share/doc/python/html/library/imaplib.html#imaplib.IMAP4.search)
+                    rv, data = await imap.search(config.get("filter") or "(UNSEEN)")
+                    if str(rv).upper() != "OK":
+                        raise await IngestEmailError.emailFilterError().send_notifications()
                     for num in data[0].split():
-                        rv, data = imap.fetch(num, "(RFC822)")
-                        if rv == "OK" and not test:
+                        rv, data = await imap.fetch(num, "(RFC822)")
+                        if str(rv).upper() == "OK" and not test:
                             try:
-                                parser = self.get_feed_parser(provider, data)
-                                new_items.append(parser.parse(data, provider))
-                                rv, data = imap.store(num, "+FLAGS", "\\Seen")
+                                parser = await self.get_feed_parser(provider, data)
+                                parsed_items = await parser.parse(data, provider)
+                                await self.parse_extra(imap, num, parsed_items)
+                                new_items.append(parsed_items)
+                                rv, data = await imap.store(num, "+FLAGS", "\\Seen")
+                                if str(rv).upper() != "OK":
+                                    logger.warning("Failed to mark email as read", extra=dict(status=rv, lines=data))
                             except IngestEmailError:
+                                logger.error("Failed to parse email", extra=dict(status=rv, data=data))
                                 continue
                 finally:
-                    imap.close()
+                    await imap.close()
             finally:
-                imap.logout()
-        except IngestEmailError:
-            raise
+                await imap.logout()
+        except IngestEmailError as ex:
+            raise await ex.send_notifications()
         except Exception as ex:
-            raise IngestEmailError.emailError(ex, provider)
+            raise await IngestEmailError.emailError(ex, provider).send_notifications()
         return new_items
 
     def prepare_href(self, href, mimetype=None):

@@ -1,17 +1,19 @@
 import pytz
-import flask
 import babel.dates as dates
 
+from superdesk.core import get_app_config
+from superdesk.flask import Blueprint, request
+from superdesk.auth.decorator import blueprint_auth
 from apps.auth import get_user
 from eve.render import send_response
 
 
-bp = flask.Blueprint("locales", __name__)
+bp = Blueprint("locales", __name__)
 
 
 def get_timezones():
     user = get_user()
-    lang = user.get("language", flask.current_app.config.get("DEFAULT_LANGUAGE", "en")).replace("-", "_")
+    lang = user.get("language", get_app_config("DEFAULT_LANGUAGE", "en")).replace("-", "_")
     return [
         {
             "id": tz,
@@ -23,13 +25,12 @@ def get_timezones():
 
 
 @bp.route("/locales/timezones", methods=["GET", "OPTIONS"])
-def locales_view():
-    if not flask.current_app.auth.authorized([], "locales", "GET"):
-        flask.abort(401)
+@blueprint_auth("locales")
+async def locales_view():
     resp = None
-    if flask.request.method == "GET":
+    if request.method == "GET":
         resp = {"timezones": get_timezones()}
-    return send_response(None, (resp, None, None, 200))
+    return await send_response(None, (resp, None, None, 200))
 
 
 def init_app(app) -> None:

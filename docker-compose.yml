@@ -1,30 +1,30 @@
-version: "3.2"
-
 # Note: this file is mainly used for tests. If you want to run Superdesk or its
 # services from docker, please use docker-compose.yml found in main Superdesk
 # repository (https://github.com/superdesk/superdesk)
-
+name: superdesk-core-services
 services:
     elastic:
-        image: docker.elastic.co/elasticsearch/elasticsearch:7.10.1
+        image: docker.elastic.co/elasticsearch/elasticsearch:7.17.22
         ports:
             - "9200:9200"
         environment:
             - discovery.type=single-node
+            # Keep heap conservative for local test environments.
+            - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
         tmpfs:
             - /usr/share/elasticsearch/data
         networks:
             - superdesk-core
 
     redis:
-        image: redis:alpine
+        image: redis:8
         ports:
             - "6379:6379"
         networks:
             - superdesk-core
 
     mongo:
-        image: mongo:4.4
+        image: mongo:6
         ports:
             - "27017:27017"
         tmpfs:

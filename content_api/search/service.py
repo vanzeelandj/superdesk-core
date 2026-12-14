@@ -9,8 +9,8 @@
 # at https://www.sourcefabric.org/superdesk/license
 
 from content_api.items.service import ItemsService
-from flask import g
 
+from superdesk.flask import g
 from superdesk import get_resource_privileges
 from superdesk.errors import SuperdeskApiError
 
@@ -101,7 +101,9 @@ class SearchService(ItemsService):
             item["place"] = [self._format_cv_item(item) for item in (item.get("place") or [])]
 
         if item.get("signal"):
-            item["flags"] = {"marked_for_legal": True for signal in item.get("signal") if signal.get("code") == "cwarn"}
+            item["flags"] = {
+                "marked_for_legal": any([True for signal in item.get("signal") if signal.get("code") == "cwarn"])
+            }
 
     def find_one(self, req, **lookup):
         self.check_get_access_privilege()
@@ -121,7 +123,7 @@ class SearchService(ItemsService):
             return self._map_response(response)
         return response
 
-    def _process_fetched_object(self, document):
+    def _process_fetched_object(self, document, **kwargs):
         """Does some processing on the raw document fetched from database.
 
         It sets the item's `uri` field and removes all the fields added by the

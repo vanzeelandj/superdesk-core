@@ -88,31 +88,31 @@ Feature: Publish embedded items feature
     And "filter_conditions"
     """
     [
-    {"_id": "source-foo", "name": "source-foo", "field": "source", "operator": "eq", "value": "foo"},
-    {"_id": "source-aap", "name": "source-aap", "field": "source", "operator": "eq", "value": "AAP"},
-    {"_id": "type-text", "name": "type-text", "field": "type", "operator": "eq", "value": "text"},
-    {"_id": "type-picture", "name": "type-picture", "field": "type", "operator": "eq", "value": "picture"}
+    {"name": "source-foo", "field": "source", "operator": "eq", "value": "foo"},
+    {"name": "source-aap", "field": "source", "operator": "eq", "value": "AAP"},
+    {"name": "type-text", "field": "type", "operator": "eq", "value": "text"},
+    {"name": "type-picture", "field": "type", "operator": "eq", "value": "picture"}
     ]
     """
     And "content_filters"
     """
     [
-    {"content_filter": [{"expression": {"fc": ["source-foo", "type-text"]}}], "name": "text-source-foo", "_id": "text-source-foo"},
-    {"content_filter": [{"expression": {"fc": ["source-aap", "type-picture"]}}], "name": "pic-source-aap", "_id": "pic-source-aap"},
-    {"content_filter": [{"expression": {"fc": ["type-text"]}}], "name": "type-text", "_id": "type-text"},
-    {"content_filter": [{"expression": {"fc": ["type-picture"]}}], "name": "type-picture", "_id": "type-picture"}
+    {"content_filter": [{"expression": {"fc": ["#filter_conditions_0._id#", "#filter_conditions_2._id#"]}}], "name": "text-source-foo"},
+    {"content_filter": [{"expression": {"fc": ["#filter_conditions_1._id#", "#filter_conditions_3._id#"]}}], "name": "pic-source-aap"},
+    {"content_filter": [{"expression": {"fc": ["#filter_conditions_2._id#"]}}], "name": "type-text"},
+    {"content_filter": [{"expression": {"fc": ["#filter_conditions_3._id#"]}}], "name": "type-picture"}
     ]
     """
     And "products"
     """
-    [{"_id": "text-source-foo", "name":"text-source-foo",
-     "content_filter":{"filter_id":"text-source-foo", "filter_type": "permitting"}, "product_type": "both"},
-     {"_id": "pic-source-aap", "name":"pic-source-aap",
-     "content_filter":{"filter_id":"pic-source-aap", "filter_type": "permitting"}, "product_type": "both"},
+    [{"name":"text-source-foo",
+     "content_filter":{"filter_id":"#content_filters_0._id#", "filter_type": "permitting"}, "product_type": "both"},
+     {"name":"pic-source-aap",
+     "content_filter":{"filter_id":"#content_filters_1._id#", "filter_type": "permitting"}, "product_type": "both"},
      {"_id": "58f6120488ea94d000369a32", "name":"type-text",
-     "content_filter":{"filter_id":"type-text", "filter_type": "permitting"}, "product_type": "both"},
-     {"_id": "type-picture", "name":"type-picture",
-     "content_filter":{"filter_id":"type-picture", "filter_type": "permitting"}, "product_type": "both"}
+     "content_filter":{"filter_id":"#content_filters_2._id#", "filter_type": "permitting"}, "product_type": "both"},
+     {"_id": "58f6120488ea94d000369a33", "name":"type-picture",
+     "content_filter":{"filter_id":"#content_filters_3._id#", "filter_type": "permitting"}, "product_type": "both"}
     ]
     """
     And "subscribers"
@@ -121,34 +121,33 @@ Feature: Publish embedded items feature
       "_id": "58f6110d88ea94d000369a2f",
       "name":"Channel 1",
       "media_type": "media",
+      "is_active": true,
       "subscriber_type": "all",
       "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-      "products": ["text-source-foo"],
+      "products": ["#products_0._id#"],
       "codes": "Aaa",
       "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}],
-      "api_products": ["text-source-foo"]
+      "api_products": ["#products_0._id#"]
     },
     {
       "_id": "58f6113988ea94d000369a30",
       "name":"Channel 2",
       "media_type":"media",
+      "is_active": true,
       "subscriber_type": "all",
       "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-      "products": ["pic-source-aap"],
+      "products": ["#products_1._id#"],
       "destinations":[{"name":"Test","format": "nitf", "delivery_type":"email","config":{"recipients":"test@test.com"}}]
     },
     {
       "_id": "58f6115b88ea94d000369a31",
       "name":"Channel 3",
       "media_type":"media",
+      "is_active": true,
       "subscriber_type": "all",
       "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
-      "api_products": ["58f6120488ea94d000369a32", "type-picture"]
+      "api_products": ["58f6120488ea94d000369a32", "58f6120488ea94d000369a33"]
     }]
-    """
-    And "vocabularies"
-    """
-    [{"_id": "crop_sizes", "items": [{"is_active": true, "name": "3:2", "width": 3, "height": 2}]}]
     """
 
     @auth
@@ -183,6 +182,8 @@ Feature: Publish embedded items feature
                     "headline": "test",
                     "alt_text": "alt_text",
                     "description_text": "description_text",
+                    "subject": [{"name": "subject", "parent": "05000000", "qcode": "05007000"}],
+                    "anpa_category": [{"qcode": "category", "name": "categories"}],
                     "state": "in_progress"
                 }
             }
@@ -213,6 +214,8 @@ Feature: Publish embedded items feature
                 "headline": "test",
                 "alt_text": "alt_text",
                 "description_text": "description_text",
+                "subject": [{"name": "subject", "parent": "05000000", "qcode": "05007000"}],
+                "anpa_category": [{"qcode": "category", "name": "categories"}],
                 "state": "in_progress"}}}
         """
         Then we get OK response
@@ -268,6 +271,8 @@ Feature: Publish embedded items feature
                     "headline": "test",
                     "alt_text": "alt_text",
                     "description_text": "description_text",
+                    "subject": [{"name": "subject", "parent": "05000000", "qcode": "05007000"}],
+                    "anpa_category": [{"qcode": "category", "name": "categories"}],
                     "state": "in_progress"
                 }
             }
@@ -278,7 +283,7 @@ Feature: Publish embedded items feature
         When we publish "foo" with "publish" type and "published" state
         Then we get error 400
         """
-        {"_issues": {"validator exception": "['Associated item  test: SLUGLINE is a required field']"}}
+        {"_issues": { "validator exception": "['Associated item  test: SLUGLINE is a required field']"}}
         """
 
         When we patch "archive/#archive._id#"
@@ -298,6 +303,8 @@ Feature: Publish embedded items feature
                 "headline": "test",
                 "alt_text": "alt_text",
                 "description_text": "description_text",
+                "subject": [{"name": "subject", "parent": "05000000", "qcode": "05007000"}],
+                "anpa_category": [{"qcode": "category", "name": "categories"}],
                 "state": "in_progress"}}}
         """
         Then we get OK response
@@ -383,6 +390,8 @@ Feature: Publish embedded items feature
                     "headline": "test",
                     "alt_text": "alt_text",
                     "description_text": "description_text",
+                    "subject": [{"name": "subject", "parent": "05000000", "qcode": "05007000"}],
+                    "anpa_category": [{"qcode": "category", "name": "categories"}],
                     "state": "in_progress"
                 }
             }
@@ -413,6 +422,8 @@ Feature: Publish embedded items feature
                 "pubstatus" : "usable",
                 "alt_text": "alt_text",
                 "description_text": "description_text",
+                "subject": [{"name": "subject", "parent": "05000000", "qcode": "05007000"}],
+                "anpa_category": [{"qcode": "category", "name": "categories"}],
                 "state": "in_progress"}}}
         """
         Then we get OK response
@@ -440,6 +451,7 @@ Feature: Publish embedded items feature
         [{
           "name":"Channel 4",
           "media_type":"media",
+          "is_active": true,
           "subscriber_type": "wire",
           "sequence_num_settings":{"min" : 1, "max" : 10}, "email": "test@test.com",
           "api_products": ["58f6120488ea94d000369a32"]
@@ -461,7 +473,7 @@ Feature: Publish embedded items feature
         Then we assert the content api item "foo" is published to subscriber "#subscribers._id#"
         Then we assert the content api item "foo" is not published to subscriber "58f6113988ea94d000369a30"
         Then we assert content api item "foo" with associated item "embedded1" is published to "58f6115b88ea94d000369a31"
-        Then we assert content api item "foo" with associated item "embedded1" is published to "#subscribers._id#"
+        Then we assert content api item "foo" with associated item "embedded1" is not published to "#subscribers._id#"
         Then we assert content api item "foo" with associated item "embedded1" is not published to "58f6110d88ea94d000369a2f"
 
     @auth
@@ -506,7 +518,8 @@ Feature: Publish embedded items feature
                     "alt_text": "alt_text",
                     "description_text": "description_text",
                     "state": "in_progress",
-                    "subject": [{"qcode": "02000000", "name": "xxx"}]
+                    "subject": [{"qcode": "02000000", "name": "xxx"}],
+                    "anpa_category": [{"qcode": "a", "name": "foo"}]
                 }
             }
         }
@@ -516,7 +529,7 @@ Feature: Publish embedded items feature
         When we publish "foo" with "publish" type and "published" state
         Then we get error 400
         """
-        {"_issues": {"validator exception": "['Associated item  #archive._id#: SLUGLINE is a required field']"}}
+        {"_issues": {"validator exception": "['Associated item  test: SLUGLINE is a required field']"}}
         """
         Then we set copy metadata from parent flag
         When we publish "foo" with "publish" type and "published" state
